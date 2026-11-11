@@ -130,10 +130,10 @@ Read `rules/` before changing anything. Releases are described in `rules/plugin.
 The Proxmox name and logo belong to Proxmox Server Solutions and are used here only to identify the integration. The logo
 comes from the official logo pack of the Proxmox media kit (https://www.proxmox.com/en/about/company-details/media-kit).
 
-- `design/proxmox-logo.svg` is the official full lockup for dark backgrounds (`proxmox-full-lockup-inverted-color.svg`), unchanged.
-  Only `role="img"` was added.
-- `src/Innovayse.Hostpanel.Plugins.Proxmox/assets/icon.svg` is the official stacked logo (`proxmox-logo-stacked-color.svg`),
-  unchanged. Only `role="img"` and a `<title>` were added. The kit has no separate file of the brandmark alone, so the stacked
+- `design/proxmox-logo.svg` is the official full lockup for dark backgrounds (`proxmox-full-lockup-inverted-color.svg`). Paths, colours and viewBox are unchanged.
+  Only `role="img"` was added, and the editor metadata (Inkscape and Sodipodi data, export paths, colour profile reference) was removed.
+- `src/Innovayse.Hostpanel.Plugins.Proxmox/assets/icon.svg` is the official stacked logo (`proxmox-logo-stacked-color.svg`).
+  Paths, colours and viewBox are unchanged. Only `role="img"` and a `<title>` were added, and the editor metadata was removed. The kit has no separate file of the brandmark alone, so the stacked
   logo is the icon. The guideline gives 400 pixels of width as the screen minimum for it, which a small icon in the host is below.
 - The cover and the screenshots show the full lockup on black, which the brand guideline lists as a preferred background, with
   the artwork of the official file inlined and the editor's own data left out.
