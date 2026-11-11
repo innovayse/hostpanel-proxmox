@@ -9,6 +9,12 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Tests.Application;
 /// </summary>
 public sealed class ProxmoxCreateTests
 {
+    /// <summary>
+    /// A valid name the failed task of the fake echoes in its sentence, so the test can see whether the plugin
+    /// repeats it.
+    /// </summary>
+    private const string DistinctiveName = "secret-looking-name";
+
     /// <summary>Gets the harness the test runs on.</summary>
     private ProviderHarness Harness { get; } = new();
 
@@ -102,8 +108,8 @@ public sealed class ProxmoxCreateTests
     }
 
     /// <summary>
-    /// When the answer of the clone is lost, the retry finds the machine by its name, waits for the clone's lock and
-    /// finishes.
+    /// When the answer of the clone is lost, the retry finds the machine by its name, waits for the clone's lock
+    /// and finishes.
     /// </summary>
     [Fact]
     public async Task Create_AnswerLostAfterTheClone_RetryContinues()
@@ -129,7 +135,7 @@ public sealed class ProxmoxCreateTests
     {
         Harness.Cluster.LockReads = 1000;
 
-        await Assert.ThrowsAsync<TimeoutException>(
+        await Assert.ThrowsAsync<ProxmoxTimeoutException>(
             () => Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None));
 
         Assert.Single(Harness.Cluster.Changes);
@@ -161,35 +167,83 @@ public sealed class ProxmoxCreateTests
         Assert.Equal(PanelRefusalReason.NameInvalid, result.Reason);
     }
 
-    /// <summary>
-    /// A name, plan, image or password the plugin can judge alone is refused without any call to the cluster.
-    /// </summary>
+    /// <summary>A name that cannot be a machine name is refused without any call to the cluster.</summary>
     /// <param name="name">The name.</param>
+    [Theory]
+    [InlineData("")]
+    [InlineData("-web")]
+    [InlineData("web-")]
+    [InlineData("we b")]
+    [InlineData("web.example")]
+    public async Task Create_InvalidName_NeverCallsTheCluster(string name)
+    {
+        var result = await Harness.Provider.CreateServerAsync(
+            ProviderHarness.Create(name),
+            CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
+        Assert.Equal(PanelRefusalReason.NameInvalid, result.Reason);
+        Assert.Empty(Harness.Cluster.Requests);
+    }
+
+    /// <summary>
+    /// A plan or an image the settings and the cluster do not hold is refused before anything is changed.
+    /// </summary>
     /// <param name="plan">The plan.</param>
     /// <param name="image">The image id.</param>
     /// <param name="reason">The expected reason.</param>
     [Theory]
-    [InlineData("", "starter", "9000", PanelRefusalReason.NameInvalid)]
-    [InlineData("-web", "starter", "9000", PanelRefusalReason.NameInvalid)]
-    [InlineData("web-", "starter", "9000", PanelRefusalReason.NameInvalid)]
-    [InlineData("we b", "starter", "9000", PanelRefusalReason.NameInvalid)]
-    [InlineData("web.example", "starter", "9000", PanelRefusalReason.NameInvalid)]
-    [InlineData("web-01", "gold", "9000", PanelRefusalReason.PackageUnknown)]
-    [InlineData("web-01", "starter", "abc", PanelRefusalReason.ImageUnknown)]
-    [InlineData("web-01", "starter", "5", PanelRefusalReason.ImageUnknown)]
-    public async Task Create_LocalRefusals_NeverCallTheCluster(
-        string name,
+    [InlineData("gold", "9000", PanelRefusalReason.PackageUnknown)]
+    [InlineData("starter", "abc", PanelRefusalReason.ImageUnknown)]
+    [InlineData("starter", "5", PanelRefusalReason.ImageUnknown)]
+    public async Task Create_UnknownPlanOrImage_IsRefusedBeforeAnyChange(
         string plan,
         string image,
         PanelRefusalReason reason)
     {
         var result = await Harness.Provider.CreateServerAsync(
-            ProviderHarness.Create(name, plan, image),
+            ProviderHarness.Create("web-01", plan, image),
             CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
         Assert.Equal(reason, result.Reason);
-        Assert.Empty(Harness.Cluster.Requests);
+        Assert.Empty(Harness.Cluster.Changes);
+    }
+
+    /// <summary>
+    /// A retry is answered as one even when the plan has gone from the settings since the first call, because the
+    /// machine under the name is looked for before the plan is judged.
+    /// </summary>
+    [Fact]
+    public async Task Create_RetryAfterThePlanWasRemoved_IsAlreadyApplied()
+    {
+        var harness = new ProviderHarness("business, 2, 4096, 80");
+        harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId);
+
+        var result = await harness.Provider.CreateServerAsync(
+            ProviderHarness.Create(plan: "starter"),
+            CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.AlreadyApplied, result.Outcome);
+        Assert.Empty(harness.Cluster.Changes);
+    }
+
+    /// <summary>
+    /// A token that is refused after the clone was made is not a refusal: part of the work is done, so the call throws
+    /// and the host retries.
+    /// </summary>
+    /// <param name="status">The status of the refusal.</param>
+    [Theory]
+    [InlineData(401)]
+    [InlineData(403)]
+    public async Task Create_TokenRefusedAfterTheClone_Throws(int status)
+    {
+        Harness.Cluster.StatusWhen = request => request.Method == HttpMethod.Put ? status : null;
+
+        await Assert.ThrowsAsync<ProxmoxApiException>(
+            () => Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None));
+
+        Assert.Equal(1, Harness.Cluster.Count(HttpMethod.Post, "/clone"));
     }
 
     /// <summary>A name longer than one host name label is refused.</summary>
@@ -212,12 +266,12 @@ public sealed class ProxmoxCreateTests
         var result = await Harness.Provider.CreateServerAsync(context, CancellationToken.None);
 
         Assert.Equal(PanelRefusalReason.PasswordRejected, result.Reason);
-        Assert.Empty(Harness.Cluster.Requests);
+        Assert.Empty(Harness.Cluster.Changes);
     }
 
     /// <summary>
-    /// An image id that is a number but not a template the cluster holds is refused, and so is a machine that is not a
-    /// template.
+    /// An image id that is a number but not a template the cluster holds is refused, and so is a machine that is not
+    /// a template.
     /// </summary>
     /// <param name="image">The image id.</param>
     [Theory]
@@ -236,8 +290,8 @@ public sealed class ProxmoxCreateTests
     }
 
     /// <summary>
-    /// A task that ends without success is an unfinished create: it throws, and the exception repeats nothing of the
-    /// task.
+    /// A task that ends without success is an unfinished create: it throws, and the exception repeats nothing of
+    /// the task.
     /// </summary>
     [Fact]
     public async Task Create_TaskFails_ThrowsWithoutThePlatformsSentence()
@@ -245,9 +299,10 @@ public sealed class ProxmoxCreateTests
         Harness.Cluster.FailTasks = true;
 
         var exception = await Assert.ThrowsAsync<ProxmoxTaskFailedException>(
-            () => Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None));
+            () => Harness.Provider.CreateServerAsync(ProviderHarness.Create(DistinctiveName), CancellationToken.None));
 
-        Assert.DoesNotContain("secret-looking-name", exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(DistinctiveName, exception.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain(DistinctiveName, string.Join('\n', Harness.Log.Lines), StringComparison.Ordinal);
     }
 
     /// <summary>A task that never ends is waited for a bounded time and then throws.</summary>
@@ -256,7 +311,7 @@ public sealed class ProxmoxCreateTests
     {
         Harness.Cluster.TasksNeverEnd = true;
 
-        await Assert.ThrowsAsync<TimeoutException>(
+        await Assert.ThrowsAsync<ProxmoxTimeoutException>(
             () => Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None));
 
         Assert.InRange(Harness.Time.Waited.TotalSeconds, 10, 11);

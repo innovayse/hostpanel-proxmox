@@ -1,7 +1,7 @@
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 
 /// <summary>The rule for a root password before it is sent to Proxmox VE, which does not judge it itself.</summary>
-public static class ProxmoxRootPasswords
+internal static class ProxmoxRootPasswords
 {
     /// <summary>
     /// Tells whether a password can be set: it is not empty and holds no control character, such as a line break.

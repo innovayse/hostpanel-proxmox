@@ -1,5 +1,5 @@
 using Hostpanel.Sdk.Plugins.Enums;
-using Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure.Exceptions;
+using Innovayse.Hostpanel.Plugins.Proxmox.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.Proxmox.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Tests.Application;
@@ -13,8 +13,8 @@ public sealed class ProxmoxFailureTests
     private ProviderHarness Harness { get; } = new();
 
     /// <summary>
-    /// A token the platform does not accept (401 or 403) is a refusal with the access reason, for a write and for a
-    /// read.
+    /// A token the platform does not accept (401 or 403) is a refusal with the access reason, for a write and for
+    /// a read.
     /// </summary>
     /// <param name="status">The HTTP status.</param>
     [Theory]

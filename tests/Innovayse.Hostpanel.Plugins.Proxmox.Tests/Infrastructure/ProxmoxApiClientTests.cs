@@ -2,7 +2,7 @@ using Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 using Innovayse.Hostpanel.Plugins.Proxmox.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure;
 using Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure.Configuration;
-using Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure.Exceptions;
+using Innovayse.Hostpanel.Plugins.Proxmox.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.Proxmox.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Tests.Infrastructure;
@@ -89,18 +89,18 @@ public sealed class ProxmoxApiClientTests
     /// A task is running, succeeded, or failed; an exit status of warnings after success is a success.
     /// </summary>
     /// <param name="body">The answer.</param>
-    /// <param name="expected">The state.</param>
+    /// <param name="expected">The name of the state.</param>
     [Theory]
-    [InlineData("{\"data\":{\"status\":\"running\"}}", ProxmoxTaskState.Running)]
-    [InlineData("{\"data\":{\"status\":\"stopped\",\"exitstatus\":\"OK\"}}", ProxmoxTaskState.Succeeded)]
-    [InlineData("{\"data\":{\"status\":\"stopped\",\"exitstatus\":\"WARNINGS: 2\"}}", ProxmoxTaskState.Succeeded)]
-    [InlineData("{\"data\":{\"status\":\"stopped\",\"exitstatus\":\"unable to start\"}}", ProxmoxTaskState.Failed)]
-    [InlineData("{\"data\":{\"status\":\"stopped\"}}", ProxmoxTaskState.Failed)]
-    public async Task GetTaskState_ReadsTheStatus(string body, ProxmoxTaskState expected)
+    [InlineData("{\"data\":{\"status\":\"running\"}}", "Running")]
+    [InlineData("{\"data\":{\"status\":\"stopped\",\"exitstatus\":\"OK\"}}", "Succeeded")]
+    [InlineData("{\"data\":{\"status\":\"stopped\",\"exitstatus\":\"WARNINGS: 2\"}}", "Succeeded")]
+    [InlineData("{\"data\":{\"status\":\"stopped\",\"exitstatus\":\"unable to start\"}}", "Failed")]
+    [InlineData("{\"data\":{\"status\":\"stopped\"}}", "Failed")]
+    public async Task GetTaskState_ReadsTheStatus(string body, string expected)
     {
         var state = await ClientOver(new StubHandler(body)).GetTaskStateAsync(SampleTask, CancellationToken.None);
 
-        Assert.Equal(expected, state);
+        Assert.Equal(Enum.Parse<ProxmoxTaskState>(expected), state);
     }
 
     /// <summary>A task status that is neither running nor stopped is not guessed at.</summary>
@@ -130,5 +130,52 @@ public sealed class ProxmoxApiClientTests
     {
         await Assert.ThrowsAsync<ProxmoxApiException>(
             () => ClientOver(new StubHandler("{\"data\":null}")).StartAsync("pve1", 100, CancellationToken.None));
+    }
+
+    /// <summary>An answer that declares a length above the limit is refused before its body is read.</summary>
+    [Fact]
+    public async Task Read_DeclaredLengthAboveTheLimit_Throws()
+    {
+        var client = ClientOver(new OversizedAnswerHandler(ProxmoxApiClient.MaxReplyBytes + 1, declareLength: true));
+
+        await Assert.ThrowsAsync<ProxmoxReplyTooLargeException>(
+            () => client.ListMachinesAsync(CancellationToken.None));
+    }
+
+    /// <summary>An answer that declares no length is stopped by the count of the bytes read.</summary>
+    [Fact]
+    public async Task Read_UndeclaredLengthAboveTheLimit_Throws()
+    {
+        var client = ClientOver(new OversizedAnswerHandler(ProxmoxApiClient.MaxReplyBytes + 1, declareLength: false));
+
+        await Assert.ThrowsAsync<ProxmoxReplyTooLargeException>(
+            () => client.ListMachinesAsync(CancellationToken.None));
+    }
+
+    /// <summary>An answer of exactly the limit is read, and then fails only because it is not the API.</summary>
+    [Fact]
+    public async Task Read_AnswerOfExactlyTheLimit_IsReadNotRefusedAsTooLarge()
+    {
+        var client = ClientOver(new OversizedAnswerHandler(ProxmoxApiClient.MaxReplyBytes, declareLength: false));
+
+        await Assert.ThrowsAsync<ProxmoxApiException>(() => client.ListMachinesAsync(CancellationToken.None));
+    }
+
+    /// <summary>
+    /// A token refused before any change is access denied; the same refusal after a change is an exception.
+    /// </summary>
+    [Fact]
+    public async Task Denied_BeforeAndAfterAChange_IsToldApart()
+    {
+        Cluster.AddServer(100, "web-01", 1, running: false);
+        var client = ClientOver(Cluster);
+        Cluster.StatusWhen = _ => 403;
+        await Assert.ThrowsAsync<ProxmoxAccessDeniedException>(
+            () => client.StartAsync("pve1", 100, CancellationToken.None));
+        Cluster.StatusWhen = null;
+        await client.StartAsync("pve1", 100, CancellationToken.None);
+        Cluster.StatusWhen = _ => 403;
+
+        await Assert.ThrowsAsync<ProxmoxApiException>(() => client.GetStatusAsync("pve1", 100, CancellationToken.None));
     }
 }

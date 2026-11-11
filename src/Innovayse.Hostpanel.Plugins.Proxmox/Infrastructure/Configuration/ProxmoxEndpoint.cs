@@ -1,3 +1,4 @@
+using System.Globalization;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 
@@ -5,23 +6,33 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure.Configuration;
 
 /// <summary>
 /// Where one Proxmox VE cluster answers and the API token the plugin signs its requests with. The server's user name
-/// holds
-/// the full token id (<c>user@realm!tokenid</c>) and its API token holds the secret; both go in one authorization
-/// header.
-/// The secret is kept private, never appears in <see cref="ToString"/> and never goes into an address.
+/// holds the full token id (<c>user@realm!tokenid</c>) and its API token holds the secret; both go in one authorization
+/// header. The secret is kept private, never appears in <see cref="ToString"/> and never goes into an address.
 /// </summary>
-public sealed class ProxmoxEndpoint
+internal sealed class ProxmoxEndpoint
 {
-    /// <summary>The scheme of an address on a server whose saved setting is HTTPS.</summary>
+    /// <summary>The scheme of every address: the token never travels over plain HTTP.</summary>
     private const string SecureScheme = "https";
-
-    /// <summary>The scheme of an address on a server whose saved setting is plain HTTP.</summary>
-    private const string PlainScheme = "http";
 
     /// <summary>
     /// The path every call of the JSON API sits under; it ends in a slash so a relative path joins to it.
     /// </summary>
     private const string ApiPath = "/api2/json/";
+
+    /// <summary>The lowest TCP port a server address may carry.</summary>
+    private const int MinPort = 1;
+
+    /// <summary>The highest TCP port a server address may carry.</summary>
+    private const int MaxPort = 65535;
+
+    /// <summary>The separator between query arguments.</summary>
+    private const string QuerySeparator = "&";
+
+    /// <summary>The separator between the name and the value of a query argument.</summary>
+    private const string QueryPairSeparator = "=";
+
+    /// <summary>The description of the endpoint for a log line; the token is never part of it.</summary>
+    private const string DescriptionFormat = "ProxmoxEndpoint {{ BaseAddress = {0}, Authorization = *** }}";
 
     /// <summary>The name of the header the token travels in.</summary>
     private const string AuthorizationHeader = "Authorization";
@@ -62,15 +73,16 @@ public sealed class ProxmoxEndpoint
 
     /// <summary>Builds the endpoint of a server the host saved.</summary>
     /// <param name="server">
-    /// The server: host name, optional port, the HTTPS setting, the token id in the user name and the secret in the API
-    /// token.
+    /// The server: host name, optional port, the HTTPS setting, the token id in the user name and the secret in the
+    /// API token.
     /// </param>
     /// <returns>
     /// The endpoint, or <see langword="null"/> when the host name, the port, the token id or the secret cannot be used.
     /// </returns>
     public static ProxmoxEndpoint? TryCreate(PanelServerConnection server)
     {
-        if (!IsTokenId(server.Username) || !IsSecret(server.ApiToken))
+        // A token sent over plain HTTP could be read on the way, so a server saved without SSL gets no endpoint.
+        if (!server.UseSsl || !IsTokenId(server.Username) || !IsSecret(server.ApiToken))
         {
             return null;
         }
@@ -81,13 +93,12 @@ public sealed class ProxmoxEndpoint
         }
 
         var port = server.Port ?? ProxmoxConnectionDefaults.Port;
-        if (port is < ProxmoxConnectionDefaults.MinPort or > ProxmoxConnectionDefaults.MaxPort)
+        if (port is < MinPort or > MaxPort)
         {
             return null;
         }
 
-        var scheme = server.UseSsl ? SecureScheme : PlainScheme;
-        var baseAddress = new UriBuilder(scheme, server.Hostname, port) { Path = ApiPath }.Uri;
+        var baseAddress = new UriBuilder(SecureScheme, server.Hostname, port) { Path = ApiPath }.Uri;
         return new ProxmoxEndpoint(baseAddress, TokenPrefix + server.Username + SecretSeparator + server.ApiToken);
     }
 
@@ -100,8 +111,9 @@ public sealed class ProxmoxEndpoint
     public Uri BuildUri(string relativePath, IEnumerable<KeyValuePair<string, string>> query)
     {
         var text = string.Join(
-            "&",
-            query.Select(pair => Uri.EscapeDataString(pair.Key) + "=" + Uri.EscapeDataString(pair.Value)));
+            QuerySeparator,
+            query.Select(pair =>
+                Uri.EscapeDataString(pair.Key) + QueryPairSeparator + Uri.EscapeDataString(pair.Value)));
         return new UriBuilder(new Uri(BaseAddress, relativePath)) { Query = text }.Uri;
     }
 
@@ -122,12 +134,12 @@ public sealed class ProxmoxEndpoint
     /// <returns>The description.</returns>
     public override string ToString()
     {
-        return $"ProxmoxEndpoint {{ BaseAddress = {BaseAddress}, Authorization = *** }}";
+        return string.Format(CultureInfo.InvariantCulture, DescriptionFormat, BaseAddress);
     }
 
     /// <summary>
-    /// Tells whether a text can be a token id: a user, a realm and a token name, with nothing that would break the
-    /// header.
+    /// Tells whether a text can be a token id: a user, a realm and a token name, with nothing that would break
+    /// the header.
     /// </summary>
     /// <param name="tokenId">The saved user name, or <see langword="null"/>.</param>
     /// <returns>

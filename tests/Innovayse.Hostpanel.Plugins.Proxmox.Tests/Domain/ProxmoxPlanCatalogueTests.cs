@@ -1,4 +1,5 @@
 using Innovayse.Hostpanel.Plugins.Proxmox.Domain;
+using Innovayse.Hostpanel.Plugins.Proxmox.Domain.Exceptions;
 
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Tests.Domain;
 
@@ -26,22 +27,27 @@ public sealed class ProxmoxPlanCatalogueTests
         Assert.Empty(ProxmoxPlanCatalogue.Parse(" \n ").Plans);
     }
 
-    /// <summary>A bad line throws, naming only its number and none of its text.</summary>
+    /// <summary>
+    /// A bad line throws a setting exception whose message is the one fixed text of its fault and its line number.
+    /// </summary>
     /// <param name="text">The setting text.</param>
+    /// <param name="fault">The start of the message, which is the same for every line of that fault.</param>
     /// <param name="line">The line number the message names.</param>
     [Theory]
-    [InlineData("starter, 1, 1024", 1)]
-    [InlineData("ok, 1, 1, 1\nstarter, 1, 1024, 20, 5", 2)]
-    [InlineData(", 1, 1, 1", 1)]
-    [InlineData("a, 0, 1, 1", 1)]
-    [InlineData("a, 1, -1, 1", 1)]
-    [InlineData("a, 1, 1, x", 1)]
-    [InlineData("a, 1, 1, 1\na, 2, 2, 2", 2)]
-    public void Parse_BadLine_ThrowsWithTheLineNumber(string text, int line)
+    [InlineData("starter, 1, 1024", "does not have four parts", 1)]
+    [InlineData("ok, 1, 1, 1\nstarter, 1, 1024, 20, 5", "does not have four parts", 2)]
+    [InlineData(", 1, 1, 1", "has no name", 1)]
+    [InlineData("a, 0, 1, 1", "is not a whole number above zero", 1)]
+    [InlineData("a, 1, -1, 1", "is not a whole number above zero", 1)]
+    [InlineData("a, 1, 1, x", "is not a whole number above zero", 1)]
+    [InlineData("a, 1, 1, 1\na, 2, 2, 2", "repeats the name of an earlier plan", 2)]
+    public void Parse_BadLine_ThrowsWithTheFaultAndTheLineNumber(string text, string fault, int line)
     {
-        var exception = Assert.Throws<FormatException>(() => ProxmoxPlanCatalogue.Parse(text));
+        var exception = Assert.Throws<ProxmoxSettingException>(() => ProxmoxPlanCatalogue.Parse(text));
 
-        Assert.Equal($"The plans setting is malformed at line {line}.", exception.Message);
+        Assert.StartsWith($"Line {line} of the plans setting ", exception.Message, StringComparison.Ordinal);
+        Assert.Contains(fault, exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("starter", exception.Message, StringComparison.Ordinal);
     }
 
     /// <summary>

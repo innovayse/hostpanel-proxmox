@@ -34,22 +34,29 @@ image of a server is a template, the plan comes from the plugin's own settings (
 | Usage | `status/current` | State, processor load, memory in use and limit, disk size. Traffic is not reported. |
 | Images | `cluster/resources?type=vm` | The templates. The image id is the template's VMID. |
 | Plans | the `plans` setting | No call to the platform. |
-| List servers | `cluster/resources?type=vm` | Pages of 50 in VMID order, the cursor is the last VMID. The plan name is given when exactly one plan fits the machine. |
+| List servers | `cluster/resources?type=vm` | Only machines tagged `hostpanel`, in pages of 50 in VMID order, the cursor is the last VMID. The plan name is given when exactly one plan fits the machine. |
 | Test connection | `version`, `cluster/resources` | Never throws for a cluster that cannot be reached. |
 
 Every wait for a task or a lock is bounded (2 second pauses, 120 seconds): when the time is up the call throws, the host retries,
 and the retry carries on from where the platform is.
 
-A refusal is only a clear final answer: a rejected token (HTTP 401 or 403), a plan, an image, a name or a password the plugin
-can judge itself, or a state it read from structured data. Any other status, an answer that is not the API, a task that ends
+A refusal is only a clear final answer: a rejected token (HTTP 401 or 403) before the plugin changed anything, a plan, an
+image, a name or a password the plugin can judge itself, or a state it read from structured data. A token that is rejected
+after the first change is made is an exception, not a refusal, because part of the work is done. Any other status, an answer that is not the API, a task that ends
 badly and a timeout throw, so the host retries. The platform's sentences are never read, returned or logged, so a refusal is
 never worked out from text that echoes what the caller sent. The token secret, root passwords and addresses never appear in
-a log line, an exception or a result.
+a log line, an exception or a result. An answer is read up to 4 MiB; a larger one, declared or not, throws.
+
+A machine in a state other than running or stopped (paused, being moved) is refused with `Other` by start, stop, reboot and
+suspend. The operations that have to stop it first (terminate, rebuild, a plan change, a password reset) throw until it is
+running or stopped again. A plans setting that is malformed throws a setting exception on every call that reads it: no retry
+helps until an administrator corrects it.
 
 ## Credentials
 
 The host server record supplies the full API token id in its **user name** (`user@realm!tokenid`) and the secret in its
-**API token**. The header sent is `Authorization: PVEAPIToken=user@realm!tokenid=secret`. Leave the port empty for 8006.
+**API token**. The header sent is `Authorization: PVEAPIToken=user@realm!tokenid=secret`. Leave the port empty for 8006. A server
+saved without SSL is refused, because the token would travel in clear text.
 
 Create the token in Datacenter, Permissions, API Tokens. A token with privilege separation needs, on `/` or on the pools and
 nodes in use: `VM.Audit`, `VM.Clone`, `VM.Allocate`, `VM.Config.CPU`, `VM.Config.Memory`, `VM.Config.Disk`, `VM.Config.Options`,
@@ -75,8 +82,6 @@ the admin sees.
 - **The clone is made on the template's node**, so a rebuild or a create puts the machine there. Spread over nodes by keeping a
   template on each node and choosing it as the image.
 - **The disk only grows.** A plan with a smaller disk changes processors and memory and leaves the disk.
-- **No console.** Proxmox VE hands out a console only to a signed in web session, and an API token cannot give the client an
-  address that opens one. The host stops offering the feature for this plugin.
 - **No address in the create answer.** The IP address is not known until the guest has started, so `IpAddress` is empty.
 - **Names** are one host name label: letters, digits and hyphens, at most 63 characters.
 - **Two Hostpanel installations must not share one cluster**, because ownership is the description `Managed by Hostpanel, service N`
@@ -101,18 +106,15 @@ test cluster before the first release:
 - `DELETE` with `purge=1` and `destroy-unreferenced-disks=1` removes the machine and its disks, and fails for a running or locked machine.
 - A rejected token answers 401 or 403; every other failure answers a different status.
 - Tags are accepted separated by semicolons and written back as one text.
+- The console is not offered: Proxmox VE hands out a console only to a signed in web session, and an API token cannot give
+  the client an address that opens one, so the host should stop offering the feature for this plugin.
+- The contract does not say whether a create starts the server. This plugin starts it, because a created server that is off is
+  of no use to the client. If the host starts it too, that start answers `AlreadyApplied`.
+- The host side is not complete: it has no `IPanelTransport` implementation registered, does not activate a plugin that lists
+  `virtualServer`, and maps `ServerModule` to a fixed enum and not to the plugin's `serverModules` id. `PanelServerConnection`
+  has no member for a token id and a secret as a pair, so the token id goes in the user name and the secret in the API token.
 - Proxmox VE's default certificate is self signed. The host's transport has to trust it, or the operator has to install a
   trusted certificate.
-
-## Gaps in the host
-
-The plugin is built to the SDK contract. As of the Hostpanel checkout this was written against, the host cannot yet run it:
-
-- The host has no `IPanelTransport` implementation registered and does not activate a plugin that lists `virtualServer`.
-- `ServerModule` is a fixed enum that is not mapped to the plugin's `serverModules` id.
-- `PanelServerConnection` has no member for a token id and a secret as a pair, so the token id goes in the user name and the secret in the API token.
-- The contract does not say whether a create starts the server. This plugin starts it, because a created server that is off is of
-  no use to the client. If the host starts it too, that start answers `AlreadyApplied`.
 
 ## Development
 

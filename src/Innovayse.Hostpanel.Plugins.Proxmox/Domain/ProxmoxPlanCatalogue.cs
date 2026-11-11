@@ -1,15 +1,14 @@
 using System.Globalization;
+using Innovayse.Hostpanel.Plugins.Proxmox.Domain.Exceptions;
 
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 
 /// <summary>
 /// The plans the operator wrote in the plugin's settings, one per line as <c>name, cores, memory in MiB, disk in
-/// GiB</c>. A
-/// line that is not in that form is a mistake in the settings and is never skipped: reading it throws, so no server is
-/// made
-/// from half a catalogue.
+/// GiB</c>. A line that is not in that form is a mistake in the settings and is never skipped: reading it throws a
+/// <see cref="ProxmoxSettingException"/>, which no retry cures, so no server is made from half a catalogue.
 /// </summary>
-public sealed class ProxmoxPlanCatalogue
+internal sealed class ProxmoxPlanCatalogue
 {
     /// <summary>The separator between the parts of a plan line.</summary>
     private const char PartSeparator = ',';
@@ -20,25 +19,53 @@ public sealed class ProxmoxPlanCatalogue
     /// <summary>The number of parts a plan line has.</summary>
     private const int PartCount = 4;
 
-    /// <summary>The plans, in the order they were written.</summary>
-    private readonly IReadOnlyList<ProxmoxPlan> _plans;
+    /// <summary>The position of the name in a plan line.</summary>
+    private const int NamePart = 0;
+
+    /// <summary>The position of the number of processors in a plan line.</summary>
+    private const int CoresPart = 1;
+
+    /// <summary>The position of the memory in a plan line.</summary>
+    private const int MemoryPart = 2;
+
+    /// <summary>The position of the disk size in a plan line.</summary>
+    private const int DiskPart = 3;
+
+    /// <summary>The message of a line that does not have four parts; the line number is filled in.</summary>
+    private const string WrongPartCountFormat =
+        "Line {0} of the plans setting does not have four parts. Expected: name, cores, memory in MiB, disk in GiB.";
+
+    /// <summary>The message of a line with an empty name; the line number is filled in.</summary>
+    private const string EmptyNameFormat =
+        "Line {0} of the plans setting has no name. Expected: name, cores, memory in MiB, disk in GiB.";
+
+    /// <summary>
+    /// The message of a line with a number that is not a whole number above zero; the line number is filled in.
+    /// </summary>
+    private const string NotPositiveFormat =
+        "Line {0} of the plans setting has a number that is not a whole number above zero. "
+        + "Expected: name, cores, memory in MiB, disk in GiB.";
+
+    /// <summary>The message of a line that repeats the name of an earlier plan; the line number is filled in.</summary>
+    private const string DuplicateNameFormat =
+        "Line {0} of the plans setting repeats the name of an earlier plan. Expected: each name once.";
 
     /// <summary>Initializes the catalogue.</summary>
     /// <param name="plans">The plans, each name once.</param>
     private ProxmoxPlanCatalogue(IReadOnlyList<ProxmoxPlan> plans)
     {
-        _plans = plans;
+        Plans = plans;
     }
 
     /// <summary>Gets the plans in the order they were written.</summary>
-    public IReadOnlyList<ProxmoxPlan> Plans => _plans;
+    public IReadOnlyList<ProxmoxPlan> Plans { get; }
 
     /// <summary>Reads the plans setting.</summary>
     /// <param name="text">The setting's text, or <see langword="null"/> when none is saved.</param>
     /// <returns>The catalogue; empty when the text holds no line.</returns>
-    /// <exception cref="FormatException">
-    /// A line does not have four parts, a number is not a whole number above zero, or a name is empty or repeated. The
-    /// message names the line number only.
+    /// <exception cref="ProxmoxSettingException">
+    /// A line does not have four parts, has no name, has a number that is not a whole number above zero, or repeats a
+    /// name. The message names the fault and the line number only.
     /// </exception>
     public static ProxmoxPlanCatalogue Parse(string? text)
     {
@@ -52,10 +79,10 @@ public sealed class ProxmoxPlanCatalogue
                 continue;
             }
 
-            var plan = ParseLine(line) ?? throw Malformed(index + 1);
+            var plan = ParseLine(line, index + 1);
             if (plans.Any(existing => string.Equals(existing.Name, plan.Name, StringComparison.Ordinal)))
             {
-                throw Malformed(index + 1);
+                throw Fault(DuplicateNameFormat, index + 1);
             }
 
             plans.Add(plan);
@@ -69,14 +96,13 @@ public sealed class ProxmoxPlanCatalogue
     /// <returns>The plan, or <see langword="null"/> when no plan has the name.</returns>
     public ProxmoxPlan? Find(string name)
     {
-        return _plans.FirstOrDefault(plan => string.Equals(plan.Name, name, StringComparison.Ordinal));
+        return Plans.FirstOrDefault(plan => string.Equals(plan.Name, name, StringComparison.Ordinal));
     }
 
     /// <summary>
     /// Names the plan a machine of a given size is on. A machine fits a plan when its processors and memory are the
-    /// plan's
-    /// and its disk is at least the plan's, because a disk only grows; of the plans it fits, the one with the largest
-    /// disk wins.
+    /// plan's and its disk is at least the plan's, because a disk only grows; of the plans it fits, the one with the
+    /// largest disk wins.
     /// </summary>
     /// <param name="cores">The machine's processors, or <see langword="null"/> when unknown.</param>
     /// <param name="memoryBytes">The machine's memory in bytes, or <see langword="null"/> when unknown.</param>
@@ -91,7 +117,7 @@ public sealed class ProxmoxPlanCatalogue
             return null;
         }
 
-        var fitting = _plans
+        var fitting = Plans
             .Where(plan => plan.Cores == cores && plan.MemoryBytes == memoryBytes && plan.DiskBytes <= diskBytes)
             .ToList();
         if (fitting.Count == 0)
@@ -106,23 +132,30 @@ public sealed class ProxmoxPlanCatalogue
 
     /// <summary>Reads one plan line.</summary>
     /// <param name="line">The trimmed, non-empty line.</param>
-    /// <returns>The plan, or <see langword="null"/> when the line is not a plan.</returns>
-    private static ProxmoxPlan? ParseLine(string line)
+    /// <param name="lineNumber">The number of the line, counting from one.</param>
+    /// <returns>The plan.</returns>
+    /// <exception cref="ProxmoxSettingException">The line is not a plan.</exception>
+    private static ProxmoxPlan ParseLine(string line, int lineNumber)
     {
         var parts = line.Split(PartSeparator, StringSplitOptions.TrimEntries);
-        if (parts.Length != PartCount || parts[0].Length == 0)
+        if (parts.Length != PartCount)
         {
-            return null;
+            throw Fault(WrongPartCountFormat, lineNumber);
         }
 
-        if (!TryPositive(parts[1], out var cores)
-            || !TryPositive(parts[2], out var memory)
-            || !TryPositive(parts[3], out var disk))
+        if (parts[NamePart].Length == 0)
         {
-            return null;
+            throw Fault(EmptyNameFormat, lineNumber);
         }
 
-        return new ProxmoxPlan(parts[0], cores, memory, disk);
+        if (!TryPositive(parts[CoresPart], out var cores)
+            || !TryPositive(parts[MemoryPart], out var memory)
+            || !TryPositive(parts[DiskPart], out var disk))
+        {
+            throw Fault(NotPositiveFormat, lineNumber);
+        }
+
+        return new ProxmoxPlan(parts[NamePart], cores, memory, disk);
     }
 
     /// <summary>Reads a whole number above zero.</summary>
@@ -135,11 +168,11 @@ public sealed class ProxmoxPlanCatalogue
     }
 
     /// <summary>Builds the exception for a bad line.</summary>
+    /// <param name="format">The fixed message of the fault, with the line number as its only placeholder.</param>
     /// <param name="lineNumber">The number of the line, counting from one.</param>
-    /// <returns>The exception, which names the line number and nothing the line held.</returns>
-    private static FormatException Malformed(int lineNumber)
+    /// <returns>The exception, which names the fault and the line number and nothing the line held.</returns>
+    private static ProxmoxSettingException Fault(string format, int lineNumber)
     {
-        return new FormatException(
-            string.Create(CultureInfo.InvariantCulture, $"The plans setting is malformed at line {lineNumber}."));
+        return new ProxmoxSettingException(string.Format(CultureInfo.InvariantCulture, format, lineNumber));
     }
 }

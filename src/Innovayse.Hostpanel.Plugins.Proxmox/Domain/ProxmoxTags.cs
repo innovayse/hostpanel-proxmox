@@ -1,7 +1,7 @@
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 
 /// <summary>Reads and edits the tag list of a virtual machine, which Proxmox VE keeps as one separated text.</summary>
-public static class ProxmoxTags
+internal static class ProxmoxTags
 {
     /// <summary>The separator the plugin writes between tags.</summary>
     private const char WrittenSeparator = ';';

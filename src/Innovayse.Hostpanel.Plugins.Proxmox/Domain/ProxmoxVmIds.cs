@@ -3,10 +3,10 @@ using System.Globalization;
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 
 /// <summary>
-/// The rule for the numeric id of a virtual machine, which is the plugin's reference for it and the id of a template
-/// image.
+/// The rule for the numeric id of a virtual machine, which is the plugin's reference for it and the id of a
+/// template image.
 /// </summary>
-public static class ProxmoxVmIds
+internal static class ProxmoxVmIds
 {
     /// <summary>The lowest id Proxmox VE gives a machine.</summary>
     public const int Min = 100;

@@ -9,7 +9,7 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Application;
 /// trusted: ids are reused after a delete, so a machine counts as the host's only when its description names the same
 /// service. Another machine that has the id is not the server, and the host is told the server is not there.
 /// </summary>
-public sealed class ProxmoxInventory
+internal sealed class ProxmoxInventory
 {
     /// <summary>The platform the machines are read from.</summary>
     private readonly IProxmoxApi _api;

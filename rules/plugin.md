@@ -14,13 +14,12 @@ src/Innovayse.Hostpanel.Plugins.Proxmox/
   plugin.json                  the manifest the host reads
   Domain/                      pure rules and value types: names, plans, sizes, tags, task states, power states
     Enums/                     the enums, with explicit values
-    Exceptions/                the two outcomes of Proxmox VE that the entry point turns into an answer or lets the host retry
+    Exceptions/                typed failures: the platform's answers, a wait that ran out, a bad setting, a half finished rebuild
   Application/                 the entry point (ProxmoxVirtualServerProvider) and the behaviour it orchestrates
     Interfaces/                ports: the calls the plugin makes to Proxmox VE, as IProxmoxApi
   Infrastructure/              everything that touches the outside world
     Configuration/             the server address and token, endpoint paths, field and setting names
     Dtos/                      Proxmox VE's JSON shapes, mapped to Domain types before they leave
-    Exceptions/                typed Proxmox VE failures
 tests/Innovayse.Hostpanel.Plugins.Proxmox.Tests/   mirrors src/, plus Architecture/ and Support/
 ```
 

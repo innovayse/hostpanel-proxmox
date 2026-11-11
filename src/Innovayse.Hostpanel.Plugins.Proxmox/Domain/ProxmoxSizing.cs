@@ -4,4 +4,4 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 /// <param name="Cores">The number of virtual processors.</param>
 /// <param name="MemoryMiB">The memory in MiB.</param>
 /// <param name="DiskBytes">The size of the boot disk in bytes; a disk only ever grows.</param>
-public sealed record ProxmoxSizing(int Cores, int MemoryMiB, long DiskBytes);
+internal sealed record ProxmoxSizing(int Cores, int MemoryMiB, long DiskBytes);

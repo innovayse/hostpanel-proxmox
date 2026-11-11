@@ -8,12 +8,10 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Tests.Support;
 
 /// <summary>
 /// A Proxmox VE cluster of one node, written from the platform's documentation: it holds machines and templates,
-/// answers
-/// the calls the plugin makes, runs clones, starts and deletes as tasks that report running for a while, and records
-/// every
-/// request. It is as strict as the platform is about state: starting a running machine, stopping a stopped one,
-/// deleting a
-/// running one and changing a locked one are all errors, so a plugin that does not look first fails its test.
+/// answers the calls the plugin makes, runs clones, starts and deletes as tasks that report running for a while, and
+/// records every request. It is as strict as the platform is about state: starting a running machine, stopping a
+/// stopped one, deleting a running one and changing a locked one are all errors, so a plugin that does not look first
+/// fails its test.
 /// </summary>
 internal sealed class FakeProxmox : HttpMessageHandler
 {
@@ -27,8 +25,8 @@ internal sealed class FakeProxmox : HttpMessageHandler
     private const string SampleVersion = "8.2.4";
 
     /// <summary>
-    /// The exit status of a task that failed; it carries a sentence that echoes what the caller sent, as the real log
-    /// does.
+    /// The exit status of a task that failed; it carries a sentence that echoes what the caller sent, as the real
+    /// log does.
     /// </summary>
     private const string FailedExit = "clone failed: hostname 'secret-looking-name' is not allowed";
 
@@ -63,6 +61,12 @@ internal sealed class FakeProxmox : HttpMessageHandler
     /// Gets or sets a status that every request is answered with, or <see langword="null"/> to answer normally.
     /// </summary>
     public int? ForcedStatus { get; set; }
+
+    /// <summary>
+    /// Gets or sets a test that picks a status for some requests: such a request is answered with that status and the
+    /// platform does nothing, while every other request is answered normally.
+    /// </summary>
+    public Func<RecordedRequest, int?>? StatusWhen { get; set; }
 
     /// <summary>
     /// Gets or sets a value indicating whether the cluster cannot be reached: every request fails before an answer.
@@ -180,6 +184,11 @@ internal sealed class FakeProxmox : HttpMessageHandler
         cancellationToken.ThrowIfCancellationRequested();
         var recorded = await RecordAsync(request, cancellationToken);
         Requests.Add(recorded);
+        if (StatusWhen?.Invoke(recorded) is { } scripted)
+        {
+            return Reply((HttpStatusCode)scripted, "{\"errors\":\"a sentence the plugin must not repeat\"}");
+        }
+
         if (Unreachable)
         {
             throw new HttpRequestException("The cluster cannot be reached.");
@@ -355,7 +364,7 @@ internal sealed class FakeProxmox : HttpMessageHandler
             ["vmid"] = machine.Vmid,
             ["node"] = machine.Node,
             ["name"] = machine.Name,
-            ["status"] = machine.Running ? "running" : "stopped",
+            ["status"] = StatusWord(machine),
             ["template"] = machine.Template ? 1 : 0,
             ["tags"] = machine.Tags,
             ["maxcpu"] = machine.Cores,
@@ -435,6 +444,19 @@ internal sealed class FakeProxmox : HttpMessageHandler
         return configuration;
     }
 
+    /// <summary>Gives the power state word of a machine as the platform writes it.</summary>
+    /// <param name="machine">The machine.</param>
+    /// <returns>The word.</returns>
+    private static string StatusWord(FakeMachine machine)
+    {
+        if (machine.Paused)
+        {
+            return "paused";
+        }
+
+        return machine.Running ? "running" : "stopped";
+    }
+
     /// <summary>Builds a machine's live figures.</summary>
     /// <param name="machine">The machine.</param>
     /// <returns>The figures.</returns>
@@ -442,7 +464,7 @@ internal sealed class FakeProxmox : HttpMessageHandler
     {
         return new Dictionary<string, object?>
         {
-            ["status"] = machine.Running ? "running" : "stopped",
+            ["status"] = StatusWord(machine),
             ["cpu"] = 0.25,
             ["mem"] = machine.MemoryMiB * ProxmoxSizes.BytesPerMiB / 2,
             ["maxmem"] = machine.MemoryMiB * ProxmoxSizes.BytesPerMiB,

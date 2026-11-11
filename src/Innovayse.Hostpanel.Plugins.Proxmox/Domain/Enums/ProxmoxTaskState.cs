@@ -1,7 +1,7 @@
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Domain.Enums;
 
 /// <summary>Where an asynchronous Proxmox VE task is. The values start at 1 and 0 is not valid.</summary>
-public enum ProxmoxTaskState
+internal enum ProxmoxTaskState
 {
     /// <summary>The task is still running.</summary>
     Running = 1,

@@ -1,8 +1,8 @@
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure.Configuration;
 
 /// <summary>
-/// The names and values of the Proxmox VE JSON API: members of an answer, parameters of a call and the words of a
-/// status.
+/// The names and values of the Proxmox VE JSON API: members of an answer, parameters of a call and the words of
+/// a status.
 /// </summary>
 internal static class ProxmoxFields
 {

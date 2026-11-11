@@ -7,7 +7,7 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Application;
 /// Adds and removes the plugin's tags on a machine. Proxmox VE replaces the whole tag text on a write, so every other
 /// tag is carried over.
 /// </summary>
-public sealed class ProxmoxTagWriter
+internal sealed class ProxmoxTagWriter
 {
     /// <summary>The platform the tags are written to.</summary>
     private readonly IProxmoxApi _api;

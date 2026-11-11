@@ -1,38 +1,48 @@
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Text;
 using Innovayse.Hostpanel.Plugins.Proxmox.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 using Innovayse.Hostpanel.Plugins.Proxmox.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Proxmox.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure.Dtos;
-using Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure.Exceptions;
 
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure;
 
 /// <summary>
 /// Calls one Proxmox VE cluster's JSON API over the client the host's transport provides. Reads use GET and deletes use
 /// DELETE with their arguments in the address, which never holds a secret; changes use POST or PUT with a form body,
-/// which
-/// is where a password goes. It never logs, and it never reads a sentence the platform wrote: a token the platform does
-/// not
-/// accept (HTTP 401 or 403) is <see cref="ProxmoxAccessDeniedException"/>, and every other failure is a
-/// <see cref="ProxmoxApiException"/> that names the call and the status.
+/// which is where a password goes. It never logs, and it never reads a sentence the platform wrote: a token the
+/// platform does not accept (HTTP 401 or 403) is <see cref="ProxmoxAccessDeniedException"/>, and every other failure is
+/// a <see cref="ProxmoxApiException"/> that names the call and the status.
 /// </summary>
 internal sealed class ProxmoxApiClient : IProxmoxApi
 {
     /// <summary>The media type the plugin asks the platform to answer in.</summary>
     private const string JsonMediaType = "application/json";
 
-    /// <summary>The status reported when the answer was a success but its content was not what it should be.</summary>
-    private const int OkStatus = (int)HttpStatusCode.OK;
+    /// <summary>
+    /// The most bytes of an answer the plugin reads. The biggest answer is the resource list of a large cluster, which
+    /// is a few hundred bytes per machine; anything above this is not a Proxmox VE answer the plugin can use.
+    /// </summary>
+    internal const int MaxReplyBytes = 4 * 1024 * 1024;
+
+    /// <summary>How many bytes are read from the answer at a time.</summary>
+    private const int ReadChunkBytes = 8192;
 
     /// <summary>The client from the host's transport; the host owns its connection pool.</summary>
     private readonly HttpClient _http;
 
     /// <summary>Where the cluster answers and the token the requests are signed with.</summary>
     private readonly ProxmoxEndpoint _endpoint;
+
+    /// <summary>
+    /// Whether the platform has answered a call that changes something. From then on a rejected token is no longer a
+    /// clear refusal, because part of the work is done: it ends as an exception and the host retries.
+    /// </summary>
+    private bool _changed;
 
     /// <summary>Initializes the client.</summary>
     /// <param name="http">The client created by the host's transport for this operation.</param>
@@ -48,7 +58,7 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
     {
         var reply = await SendAsync(Get(ProxmoxOperations.GetVersion, ProxmoxPaths.Version), ct);
         return reply.Object?.Text(ProxmoxFields.Version)
-            ?? throw Malformed(ProxmoxOperations.GetVersion, "the answer holds no version");
+            ?? throw Malformed(ProxmoxOperations.GetVersion, reply.Status, ProxmoxProblems.NoVersion);
     }
 
     /// <inheritdoc/>
@@ -60,8 +70,8 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
             Pair(ProxmoxFields.Type, ProxmoxFields.TypeMachines));
         var reply = await SendAsync(call, ct);
         return reply.Items
-            .Where(item => IsQemu(item))
-            .Select(ToMachine)
+            .Where(IsQemu)
+            .Select(item => ToMachine(item, reply.Status))
             .ToList();
     }
 
@@ -69,7 +79,8 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
     public async Task<ProxmoxVmConfig> GetConfigAsync(string node, int vmid, CancellationToken ct)
     {
         var reply = await SendAsync(Get(ProxmoxOperations.GetConfig, ProxmoxPaths.Config(node, vmid)), ct);
-        var wire = reply.Object ?? throw Malformed(ProxmoxOperations.GetConfig, "the answer holds no configuration");
+        var wire = reply.Object
+            ?? throw Malformed(ProxmoxOperations.GetConfig, reply.Status, ProxmoxProblems.NoConfiguration);
         return new ProxmoxVmConfig(
             wire.Text(ProxmoxFields.Description),
             !string.IsNullOrEmpty(wire.Text(ProxmoxFields.Lock)),
@@ -83,7 +94,7 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
     public async Task<ProxmoxVmStatus> GetStatusAsync(string node, int vmid, CancellationToken ct)
     {
         var reply = await SendAsync(Get(ProxmoxOperations.GetStatus, ProxmoxPaths.Status(node, vmid)), ct);
-        var wire = reply.Object ?? throw Malformed(ProxmoxOperations.GetStatus, "the answer holds no status");
+        var wire = reply.Object ?? throw Malformed(ProxmoxOperations.GetStatus, reply.Status, ProxmoxProblems.NoStatus);
         return new ProxmoxVmStatus(
             PowerOf(wire.Text(ProxmoxFields.Status)),
             wire.Number(ProxmoxFields.Cpu),
@@ -98,7 +109,7 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
         var reply = await SendAsync(Get(ProxmoxOperations.NextId, ProxmoxPaths.NextId), ct);
         return ProxmoxVmIds.TryParse(reply.Value, out var vmid)
             ? vmid
-            : throw Malformed(ProxmoxOperations.NextId, "the answer holds no machine id");
+            : throw Malformed(ProxmoxOperations.NextId, reply.Status, ProxmoxProblems.NoMachineId);
     }
 
     /// <inheritdoc/>
@@ -240,7 +251,8 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
     public async Task<ProxmoxTaskState> GetTaskStateAsync(ProxmoxTask task, CancellationToken ct)
     {
         var reply = await SendAsync(Get(ProxmoxOperations.GetTask, ProxmoxPaths.TaskStatus(task)), ct);
-        var wire = reply.Object ?? throw Malformed(ProxmoxOperations.GetTask, "the answer holds no task status");
+        var wire = reply.Object
+            ?? throw Malformed(ProxmoxOperations.GetTask, reply.Status, ProxmoxProblems.NoTaskStatus);
         var status = wire.Text(ProxmoxFields.Status);
         if (string.Equals(status, ProxmoxFields.StatusRunning, StringComparison.Ordinal))
         {
@@ -249,7 +261,7 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
 
         if (!string.Equals(status, ProxmoxFields.StatusStopped, StringComparison.Ordinal))
         {
-            throw Malformed(ProxmoxOperations.GetTask, "the task status is neither running nor stopped");
+            throw Malformed(ProxmoxOperations.GetTask, reply.Status, ProxmoxProblems.UnknownTaskStatus);
         }
 
         return IsSuccess(wire.Text(ProxmoxFields.ExitStatus)) ? ProxmoxTaskState.Succeeded : ProxmoxTaskState.Failed;
@@ -278,9 +290,9 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
     /// <param name="operation">The name of the call.</param>
     /// <param name="problem">What was missing, in words that carry no platform text.</param>
     /// <returns>The exception.</returns>
-    private static ProxmoxApiException Malformed(string operation, string problem)
+    private static ProxmoxApiException Malformed(string operation, int status, string problem)
     {
-        return new ProxmoxApiException(operation, OkStatus, problem);
+        return new ProxmoxApiException(operation, status, problem);
     }
 
     /// <summary>Reads the task a call started out of its answer.</summary>
@@ -292,7 +304,7 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
     private static ProxmoxTask TaskOf(string node, ProxmoxReplyWire reply, string operation)
     {
         return string.IsNullOrWhiteSpace(reply.Value)
-            ? throw Malformed(operation, "the answer holds no task id")
+            ? throw Malformed(operation, reply.Status, ProxmoxProblems.NoTaskId)
             : new ProxmoxTask(node, reply.Value);
     }
 
@@ -308,12 +320,12 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
     /// <param name="item">The entry.</param>
     /// <returns>The machine.</returns>
     /// <exception cref="ProxmoxApiException">The entry holds no id or no node.</exception>
-    private static ProxmoxVm ToMachine(ProxmoxObjectWire item)
+    private static ProxmoxVm ToMachine(ProxmoxObjectWire item, int status)
     {
         var vmid = item.Integer(ProxmoxFields.Vmid)
-            ?? throw Malformed(ProxmoxOperations.ListMachines, "an entry holds no machine id");
+            ?? throw Malformed(ProxmoxOperations.ListMachines, status, ProxmoxProblems.EntryWithoutId);
         var node = item.Text(ProxmoxFields.Node)
-            ?? throw Malformed(ProxmoxOperations.ListMachines, "an entry holds no node");
+            ?? throw Malformed(ProxmoxOperations.ListMachines, status, ProxmoxProblems.EntryWithoutNode);
         return new ProxmoxVm(
             vmid,
             node,
@@ -374,19 +386,64 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
             message.Content = new FormUrlEncodedContent(call.Arguments);
         }
 
-        using var response = await _http.SendAsync(message, ct);
+        using var response = await _http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, ct);
         var status = (int)response.StatusCode;
-        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        var denied = response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden;
+        if (denied && !_changed)
         {
             throw new ProxmoxAccessDeniedException();
         }
 
-        if (!response.IsSuccessStatusCode)
+        if (denied)
         {
-            throw new ProxmoxApiException(call.Operation, status, "unexpected status");
+            throw new ProxmoxApiException(call.Operation, status, ProxmoxProblems.RefusedAfterChange);
         }
 
-        var body = await response.Content.ReadAsStringAsync(ct);
+        // From the moment the platform answers a write, something may have changed, whatever the status says.
+        _changed |= call.Method != HttpMethod.Get;
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new ProxmoxApiException(call.Operation, status, ProxmoxProblems.UnexpectedStatus);
+        }
+
+        var body = await ReadBoundedAsync(response.Content, ct);
         return ProxmoxReplyReader.Read(call.Operation, status, body);
+    }
+
+    /// <summary>
+    /// Reads an answer body up to <see cref="MaxReplyBytes"/>. The declared length is checked first, and the read
+    /// itself counts the bytes, so an answer that declares no length is stopped at the same limit.
+    /// </summary>
+    /// <param name="content">The content of the response, whose headers have been read and whose body has not.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The body as text.</returns>
+    /// <exception cref="ProxmoxReplyTooLargeException">The body is larger than <see cref="MaxReplyBytes"/>.</exception>
+    private static async Task<string> ReadBoundedAsync(HttpContent content, CancellationToken ct)
+    {
+        if (content.Headers.ContentLength > MaxReplyBytes)
+        {
+            throw new ProxmoxReplyTooLargeException(MaxReplyBytes);
+        }
+
+        await using var stream = await content.ReadAsStreamAsync(ct);
+        using var buffer = new MemoryStream();
+        var chunk = new byte[ReadChunkBytes];
+        while (true)
+        {
+            var read = await stream.ReadAsync(chunk, ct);
+            if (read == 0)
+            {
+                break;
+            }
+
+            if (buffer.Length + read > MaxReplyBytes)
+            {
+                throw new ProxmoxReplyTooLargeException(MaxReplyBytes);
+            }
+
+            buffer.Write(chunk, 0, read);
+        }
+
+        return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
     }
 }

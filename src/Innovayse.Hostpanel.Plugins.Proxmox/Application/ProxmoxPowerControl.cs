@@ -3,19 +3,18 @@ using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.Proxmox.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 using Innovayse.Hostpanel.Plugins.Proxmox.Domain.Enums;
+using Innovayse.Hostpanel.Plugins.Proxmox.Domain.Exceptions;
 using Microsoft.Extensions.Logging;
 
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Application;
 
 /// <summary>
 /// The power operations of a server: start, stop, restart, suspend and unsuspend. Each looks at the machine first and
-/// acts
-/// only when the wanted state is not there, so a repeat answers <see cref="PanelOperationOutcome.AlreadyApplied"/> and
-/// changes nothing. Proxmox VE has no suspension of its own, so a suspended server is a stopped machine that carries a
-/// tag,
-/// and a machine with the tag is never started for the client.
+/// acts only when the wanted state is not there, so a repeat answers <see cref="PanelOperationOutcome.AlreadyApplied"/>
+/// and changes nothing. Proxmox VE has no suspension of its own, so a suspended server is a stopped machine that
+/// carries a tag, and a machine with the tag is never started for the client.
 /// </summary>
-public sealed class ProxmoxPowerControl
+internal sealed class ProxmoxPowerControl
 {
     /// <summary>The platform the machines are driven through.</summary>
     private readonly IProxmoxApi _api;
@@ -57,7 +56,8 @@ public sealed class ProxmoxPowerControl
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
     /// <c>Succeeded</c>, <c>AlreadyApplied</c> for a running server, <c>NotFound</c>, or <c>Refused</c> with
-    /// <see cref="PanelRefusalReason.AccessDenied"/> for a suspended one.
+    /// <see cref="PanelRefusalReason.AccessDenied"/> for a suspended one and <see cref="PanelRefusalReason.Other"/> for
+    /// one in a state other than running or stopped.
     /// </returns>
     public async Task<PanelActionResult> StartAsync(PanelService service, CancellationToken ct)
     {
@@ -77,9 +77,14 @@ public sealed class ProxmoxPowerControl
             return PanelActionResult.AlreadyDone();
         }
 
+        if (server.Vm.Power == ProxmoxPower.Other)
+        {
+            return PanelActionResult.Refused(PanelRefusalReason.Other);
+        }
+
         await StartMachineAsync(server.Vm.Node, server.Vm.Vmid, ct);
         _logger.LogInformation(
-            "Proxmox VE server {Vmid} of service {ServiceId} started.",
+            ProxmoxLogMessages.Started,
             server.Vm.Vmid,
             service.ServiceId);
         return PanelActionResult.Done();
@@ -88,7 +93,10 @@ public sealed class ProxmoxPowerControl
     /// <summary>Powers a server off.</summary>
     /// <param name="service">The service and the reference of its machine.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns><c>Succeeded</c>, <c>AlreadyApplied</c> for a stopped server, or <c>NotFound</c>.</returns>
+    /// <returns>
+    /// <c>Succeeded</c>, <c>AlreadyApplied</c> for a stopped server, <c>NotFound</c>, or <c>Refused</c> with
+    /// <see cref="PanelRefusalReason.Other"/> for one in a state other than running or stopped.
+    /// </returns>
     public async Task<PanelActionResult> StopAsync(PanelService service, CancellationToken ct)
     {
         var server = await _inventory.FindOwnedAsync(service, ct);
@@ -102,9 +110,14 @@ public sealed class ProxmoxPowerControl
             return PanelActionResult.AlreadyDone();
         }
 
+        if (server.Vm.Power == ProxmoxPower.Other)
+        {
+            return PanelActionResult.Refused(PanelRefusalReason.Other);
+        }
+
         await EnsureStoppedAsync(server.Vm, ct);
         _logger.LogInformation(
-            "Proxmox VE server {Vmid} of service {ServiceId} stopped.",
+            ProxmoxLogMessages.Stopped,
             server.Vm.Vmid,
             service.ServiceId);
         return PanelActionResult.Done();
@@ -138,7 +151,7 @@ public sealed class ProxmoxPowerControl
         var task = await _api.RebootAsync(server.Vm.Node, server.Vm.Vmid, ct);
         await _waiter.WaitForTaskAsync(task, ct);
         _logger.LogInformation(
-            "Proxmox VE server {Vmid} of service {ServiceId} restarted.",
+            ProxmoxLogMessages.Restarted,
             server.Vm.Vmid,
             service.ServiceId);
         return PanelActionResult.Done();
@@ -151,7 +164,8 @@ public sealed class ProxmoxPowerControl
     /// <param name="service">The service and the reference of its machine.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
-    /// <c>Succeeded</c>, <c>AlreadyApplied</c> for a server that is tagged and stopped, or <c>NotFound</c>.
+    /// <c>Succeeded</c>, <c>AlreadyApplied</c> for a server that is tagged and stopped, <c>NotFound</c>, or
+    /// <c>Refused</c> with <see cref="PanelRefusalReason.Other"/> for one in a state other than running or stopped.
     /// </returns>
     public async Task<PanelActionResult> SuspendAsync(PanelService service, CancellationToken ct)
     {
@@ -166,10 +180,15 @@ public sealed class ProxmoxPowerControl
             return PanelActionResult.AlreadyDone();
         }
 
+        if (server.Vm.Power == ProxmoxPower.Other)
+        {
+            return PanelActionResult.Refused(PanelRefusalReason.Other);
+        }
+
         await _tags.AddAsync(server.Vm.Node, server.Vm.Vmid, server.Config.Tags, ProxmoxMarkers.SuspendedTag, ct);
         await EnsureStoppedAsync(server.Vm, ct);
         _logger.LogInformation(
-            "Proxmox VE server {Vmid} of service {ServiceId} suspended.",
+            ProxmoxLogMessages.Suspended,
             server.Vm.Vmid,
             service.ServiceId);
         return PanelActionResult.Done();
@@ -196,7 +215,7 @@ public sealed class ProxmoxPowerControl
 
         await _tags.RemoveAsync(server.Vm.Node, server.Vm.Vmid, server.Config.Tags, ProxmoxMarkers.SuspendedTag, ct);
         _logger.LogInformation(
-            "Proxmox VE server {Vmid} of service {ServiceId} unsuspended.",
+            ProxmoxLogMessages.Unsuspended,
             server.Vm.Vmid,
             service.ServiceId);
         return PanelActionResult.Done();
@@ -211,6 +230,11 @@ public sealed class ProxmoxPowerControl
         if (machine.Power == ProxmoxPower.Stopped)
         {
             return;
+        }
+
+        if (machine.Power == ProxmoxPower.Other)
+        {
+            throw new ProxmoxMachineStateException();
         }
 
         var task = await _api.ShutdownAsync(machine.Node, machine.Vmid, ct);

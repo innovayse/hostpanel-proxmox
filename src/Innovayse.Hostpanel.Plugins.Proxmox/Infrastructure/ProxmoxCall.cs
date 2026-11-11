@@ -2,8 +2,7 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure;
 
 /// <summary>
 /// One call to send to Proxmox VE. It is a class and not a record because its arguments can hold a password, and a
-/// record
-/// prints every member: this one prints its operation name and nothing else.
+/// record prints every member: this one prints its operation name and nothing else.
 /// </summary>
 internal sealed class ProxmoxCall
 {

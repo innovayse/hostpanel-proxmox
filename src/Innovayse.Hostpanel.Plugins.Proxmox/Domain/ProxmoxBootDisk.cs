@@ -3,7 +3,7 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 /// <summary>
 /// Finds the boot disk of a virtual machine in its configuration, the one disk a plan's size applies to.
 /// </summary>
-public static class ProxmoxBootDisk
+internal static class ProxmoxBootDisk
 {
     /// <summary>The configuration key that holds the boot order.</summary>
     private const string BootKey = "boot";
@@ -43,7 +43,7 @@ public static class ProxmoxBootDisk
                 continue;
             }
 
-            if (entry.Contains(OpticalMarker, StringComparison.Ordinal))
+            if (entry.Split(MemberSeparator).Contains(OpticalMarker, StringComparer.Ordinal))
             {
                 continue;
             }

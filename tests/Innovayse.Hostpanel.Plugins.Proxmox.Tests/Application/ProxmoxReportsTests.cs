@@ -1,6 +1,7 @@
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Hostpanel.Sdk.Plugins.VirtualServers;
+using Innovayse.Hostpanel.Plugins.Proxmox.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.Proxmox.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Tests.Application;
@@ -48,14 +49,34 @@ public sealed class ProxmoxReportsTests
         Assert.Empty(Harness.Cluster.Requests);
     }
 
-    /// <summary>A plans setting with a bad line throws instead of listing half a catalogue.</summary>
-    [Fact]
-    public async Task ListPlans_MalformedSetting_Throws()
+    /// <summary>
+    /// A plans setting with a bad line throws a setting exception with one fixed message per fault, instead of listing
+    /// half a catalogue; the message names the line and the expected form and nothing the line held.
+    /// </summary>
+    /// <param name="setting">The setting text.</param>
+    /// <param name="expected">The message of the fault.</param>
+    [Theory]
+    [InlineData(
+        "starter, 1, 1024",
+        "Line 1 of the plans setting does not have four parts. Expected: name, cores, memory in MiB, disk in GiB.")]
+    [InlineData(
+        "ok, 1, 1, 1\n , 1, 1, 1",
+        "Line 2 of the plans setting has no name. Expected: name, cores, memory in MiB, disk in GiB.")]
+    [InlineData(
+        "ok, 1, 1, 1\nbig, 1, x, 1",
+        "Line 2 of the plans setting has a number that is not a whole number above zero. "
+        + "Expected: name, cores, memory in MiB, disk in GiB.")]
+    [InlineData(
+        "ok, 1, 1, 1\nok, 2, 2, 2",
+        "Line 2 of the plans setting repeats the name of an earlier plan. Expected: each name once.")]
+    public async Task ListPlans_MalformedSetting_ThrowsTheMessageOfItsFault(string setting, string expected)
     {
-        var harness = new ProviderHarness("starter, 1, 1024");
+        var harness = new ProviderHarness(setting);
 
-        await Assert.ThrowsAsync<FormatException>(
+        var exception = await Assert.ThrowsAsync<ProxmoxSettingException>(
             () => harness.Provider.ListPlansAsync(Catalogue, CancellationToken.None));
+
+        Assert.Equal(expected, exception.Message);
     }
 
     /// <summary>The console is not offered, and no call is made to the cluster.</summary>
@@ -118,14 +139,15 @@ public sealed class ProxmoxReportsTests
     }
 
     /// <summary>
-    /// The listing names the plan a server is on when exactly one plan fits it, shows suspension, and skips templates
-    /// and containers.
+    /// The listing names the plan a server is on when exactly one plan fits it, shows suspension, and lists only
+    /// machines the plugin made: templates, containers and other machines are left out.
     /// </summary>
     [Fact]
     public async Task ListServers_ReportsStatusAndPlan()
     {
         Harness.Cluster.AddServer(100, "web-01", 1);
         Harness.Cluster.AddServer(101, "web-02", 2, running: false, tags: "hostpanel;hostpanel-suspended").Cores = 3;
+        Harness.Cluster.AddStranger(102, "someone-elses");
 
         var page = await Harness.Provider.ListServersAsync(
             new PanelListAccountsContext(ProviderHarness.Server(), null),

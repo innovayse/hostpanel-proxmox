@@ -10,5 +10,5 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Added
 
-- The icon, cover and screenshots use the official Proxmox logo from the Proxmox media kit, unchanged.
 - First release: the Proxmox VE virtual server plugin for Hostpanel, built on `Hostpanel.Sdk` 3.6.0. It creates servers by cloning a template, powers them on and off, restarts, suspends, unsuspends, rebuilds and deletes them, changes the plan, sets the root password, reads usage, lists images, plans and servers, and tests the connection.
+- The icon, cover and screenshots use the official Proxmox logo, unchanged apart from the editor metadata that was removed.

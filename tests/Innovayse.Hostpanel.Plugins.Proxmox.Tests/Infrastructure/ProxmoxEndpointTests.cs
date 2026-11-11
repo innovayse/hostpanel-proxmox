@@ -16,13 +16,20 @@ public sealed class ProxmoxEndpointTests
         Assert.Equal("https://pve.example.test:8006/api2/json/", endpoint.BaseAddress.ToString());
     }
 
-    /// <summary>A saved port and a plain HTTP setting are honoured.</summary>
+    /// <summary>A saved port is honoured.</summary>
     [Fact]
-    public void TryCreate_PortAndPlainHttp_AreHonoured()
+    public void TryCreate_SavedPort_IsHonoured()
     {
-        var endpoint = ProxmoxEndpoint.TryCreate(ProviderHarness.Server() with { Port = 8443, UseSsl = false });
+        var endpoint = ProxmoxEndpoint.TryCreate(ProviderHarness.Server() with { Port = 8443 });
 
-        Assert.Equal("http://pve.example.test:8443/api2/json/", endpoint?.BaseAddress.ToString());
+        Assert.Equal("https://pve.example.test:8443/api2/json/", endpoint?.BaseAddress.ToString());
+    }
+
+    /// <summary>A server saved without SSL gets no endpoint, because the token would travel in clear text.</summary>
+    [Fact]
+    public void TryCreate_PlainHttp_GivesNoEndpoint()
+    {
+        Assert.Null(ProxmoxEndpoint.TryCreate(ProviderHarness.Server() with { UseSsl = false }));
     }
 
     /// <summary>

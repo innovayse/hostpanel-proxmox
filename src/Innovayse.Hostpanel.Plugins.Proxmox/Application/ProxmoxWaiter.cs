@@ -7,16 +7,11 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Application;
 
 /// <summary>
 /// Waits for what Proxmox VE does in the background: a task, and the lock a clone or a move leaves on a machine. Each
-/// wait
-/// is bounded by <see cref="ProxmoxTiming"/>, and the clock and the pause come from a <see cref="TimeProvider"/>, so a
-/// test
-/// controls both.
+/// wait is bounded by <see cref="ProxmoxTiming"/>, and the clock and the pause come from a <see cref="TimeProvider"/>,
+/// so a test controls both.
 /// </summary>
-public sealed class ProxmoxWaiter
+internal sealed class ProxmoxWaiter
 {
-    /// <summary>The message of the timeout; it names no machine and no task.</summary>
-    private const string TimedOutMessage = "Proxmox VE did not finish in the time the plugin waits for.";
-
     /// <summary>The message of a task state the plugin does not know.</summary>
     private const string UnknownStateMessage = "Proxmox VE reported a task state the plugin does not know.";
 
@@ -45,7 +40,7 @@ public sealed class ProxmoxWaiter
     /// <param name="ct">Cancellation token.</param>
     /// <returns>A task that completes when the task ended with success.</returns>
     /// <exception cref="ProxmoxTaskFailedException">The task ended without success.</exception>
-    /// <exception cref="TimeoutException">The task was still running when the wait ran out.</exception>
+    /// <exception cref="ProxmoxTimeoutException">The task was still running when the wait ran out.</exception>
     public async Task WaitForTaskAsync(ProxmoxTask task, CancellationToken ct)
     {
         await PollAsync(() => _api.GetTaskStateAsync(task, ct), IsFinished, ct);
@@ -58,7 +53,7 @@ public sealed class ProxmoxWaiter
     /// <param name="vmid">The id of the machine.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The configuration read last, which is the one without a lock.</returns>
-    /// <exception cref="TimeoutException">The machine was still locked when the wait ran out.</exception>
+    /// <exception cref="ProxmoxTimeoutException">The machine was still locked when the wait ran out.</exception>
     public Task<ProxmoxVmConfig> WaitForUnlockAsync(string node, int vmid, CancellationToken ct)
     {
         return PollAsync(() => _api.GetConfigAsync(node, vmid, ct), config => !config.IsLocked, ct);
@@ -74,7 +69,7 @@ public sealed class ProxmoxWaiter
     /// </param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The final answer.</returns>
-    /// <exception cref="TimeoutException">No read gave a final answer before the time ran out.</exception>
+    /// <exception cref="ProxmoxTimeoutException">No read gave a final answer before the time ran out.</exception>
     private async Task<T> PollAsync<T>(Func<Task<T>> read, Func<T, bool> isDone, CancellationToken ct)
     {
         var deadline = _time.GetUtcNow() + _timing.Timeout;
@@ -88,7 +83,7 @@ public sealed class ProxmoxWaiter
 
             if (_time.GetUtcNow() >= deadline)
             {
-                throw new TimeoutException(TimedOutMessage);
+                throw new ProxmoxTimeoutException();
             }
 
             await Task.Delay(_timing.PollInterval, _time, ct);

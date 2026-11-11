@@ -1,4 +1,5 @@
 using Hostpanel.Sdk.Plugins.Provisioning;
+using Innovayse.Hostpanel.Plugins.Proxmox.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.Proxmox.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Tests.Application;
@@ -15,8 +16,8 @@ public sealed class ProxmoxSecretsTests
     private ProviderHarness Harness { get; } = new();
 
     /// <summary>
-    /// After a whole life of a server, no log line and no address holds a secret, and only the form bodies carry the
-    /// passwords.
+    /// After a whole life of a server, no log line and no address holds a secret, and only the form bodies carry
+    /// the passwords.
     /// </summary>
     [Fact]
     public async Task WholeLife_LeavesNoSecretInLogsOrAddresses()
@@ -57,16 +58,20 @@ public sealed class ProxmoxSecretsTests
     [Fact]
     public async Task FailedCall_ExceptionHoldsNoSecretAndNoAddress()
     {
-        Harness.Cluster.ForcedStatus = 500;
-
+        Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId);
+        Harness.Cluster.StatusWhen = request => request.Form.ContainsKey("cipassword") ? 500 : null;
         var reset = new PanelChangePasswordContext(ProviderHarness.Server(), ProviderHarness.Service(100), NewPassword);
 
         var exception = await Record.ExceptionAsync(
             () => Harness.Provider.ResetRootPasswordAsync(reset, CancellationToken.None));
 
+        var carrier = Assert.Single(Harness.Cluster.Requests, request => request.Form.ContainsKey("cipassword"));
+        Assert.Equal(NewPassword, carrier.Form["cipassword"]);
         Assert.NotNull(exception);
+        Assert.IsType<ProxmoxApiException>(exception);
         Assert.DoesNotContain(NewPassword, exception.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain(ProviderHarness.TokenSecret, exception.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("pve.example.test", exception.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain(NewPassword, string.Join('\n', Harness.Log.Lines), StringComparison.Ordinal);
     }
 }

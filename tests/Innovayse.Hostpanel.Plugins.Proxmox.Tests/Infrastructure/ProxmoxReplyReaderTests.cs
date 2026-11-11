@@ -1,5 +1,5 @@
 using Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure;
-using Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure.Exceptions;
+using Innovayse.Hostpanel.Plugins.Proxmox.Domain.Exceptions;
 
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Tests.Infrastructure;
 
@@ -81,5 +81,21 @@ public sealed class ProxmoxReplyReaderTests
 
         Assert.DoesNotContain("not json at all", exception.Message, StringComparison.Ordinal);
         Assert.Contains("op", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Not a number and infinity are not figures: they read as missing, as a whole number or a decimal.
+    /// </summary>
+    [Fact]
+    public void NumberAndLong_NanAndInfinity_AreNull()
+    {
+        var wire = ProxmoxReplyReader.Read(
+            "op",
+            200,
+            "{\"data\":{\"a\":\"NaN\",\"b\":\"Infinity\",\"c\":\"-Infinity\"}}").Object;
+
+        Assert.NotNull(wire);
+        Assert.All(new[] { "a", "b", "c" }, name => Assert.Null(wire.Number(name)));
+        Assert.All(new[] { "a", "b", "c" }, name => Assert.Null(wire.Long(name)));
     }
 }

@@ -47,8 +47,8 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The manifest promises the virtual server capabilities and lists a well formed server module, as the host
-    /// requires.
+    /// The manifest promises the virtual server capabilities and lists a well formed server module, as the
+    /// host requires.
     /// </summary>
     [Fact]
     public void Manifest_DeclaresTheVirtualServerCapabilitiesAndAServerModule()
@@ -76,8 +76,8 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The provider has the one public constructor the host activates, and it takes the configuration and the
-    /// transport.
+    /// The provider has the one public constructor the host activates, and it takes the configuration and
+    /// the transport.
     /// </summary>
     [Fact]
     public void Provider_HasOnePublicConstructorThatTakesTheConfigurationAndTheTransport()

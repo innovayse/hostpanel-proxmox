@@ -14,7 +14,7 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Application;
 /// The read only operations: the image list, the server listing, the usage figures and the connection test. None of
 /// them changes the platform.
 /// </summary>
-public sealed class ProxmoxReports
+internal sealed class ProxmoxReports
 {
     /// <summary>How many servers one page of the listing holds.</summary>
     public const int ServersPerPage = 50;
@@ -86,7 +86,7 @@ public sealed class ProxmoxReports
     /// </param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>A page in id order, or a refusal for a cursor that is not an id.</returns>
-    /// <exception cref="FormatException">The plans setting is malformed.</exception>
+    /// <exception cref="ProxmoxSettingException">The plans setting is malformed.</exception>
     public async Task<PanelAccountListResult> ListServersAsync(string? cursor, CancellationToken ct)
     {
         var after = 0;
@@ -98,7 +98,7 @@ public sealed class ProxmoxReports
         var catalogue = ProxmoxPlanCatalogue.Parse(_plansText);
         var machines = await _api.ListMachinesAsync(ct);
         var window = machines
-            .Where(machine => !machine.IsTemplate && machine.Vmid > after)
+            .Where(machine => machine.IsManaged && machine.Vmid > after)
             .OrderBy(machine => machine.Vmid)
             .Take(ServersPerPage + 1)
             .ToList();
@@ -148,8 +148,7 @@ public sealed class ProxmoxReports
 
     /// <summary>
     /// Checks that the token is accepted and the platform answers like Proxmox VE. It answers instead of throwing,
-    /// whatever
-    /// the platform does, because finding out that it cannot be reached is its purpose.
+    /// whatever the platform does, because finding out that it cannot be reached is its purpose.
     /// </summary>
     /// <param name="serverId">The host's id of the server, for the log line.</param>
     /// <param name="ct">Cancellation token.</param>
@@ -164,7 +163,7 @@ public sealed class ProxmoxReports
         {
             var version = await _api.GetVersionAsync(ct);
             var machines = await _api.ListMachinesAsync(ct);
-            return PanelConnectionTestResult.Connected(version, machines.Count(machine => !machine.IsTemplate));
+            return PanelConnectionTestResult.Connected(version, machines.Count(machine => machine.IsManaged));
         }
         catch (ProxmoxAccessDeniedException)
         {
@@ -174,7 +173,7 @@ public sealed class ProxmoxReports
         {
             // Only the exception type is logged: its text could name the address that was refused.
             _logger.LogWarning(
-                "Proxmox VE connection test failed for server {ServerId} ({ErrorType}).",
+                ProxmoxLogMessages.ConnectionTestFailed,
                 serverId,
                 ex.GetType().Name);
             return PanelConnectionTestResult.Failed(PanelConnectionOutcome.Unreachable);

@@ -15,17 +15,14 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Application;
 /// <summary>
 /// Proxmox VE as a Hostpanel virtual server plugin: <see cref="IVirtualServerPlugin"/> and the optional
 /// <see cref="IVirtualServerListPlugin"/>. One instance serves every cluster: each call carries its server and the
-/// plugin
-/// keeps no state between calls. A server is a QEMU machine cloned from a template, its provisioning reference is the
-/// machine's numeric id, and its plan comes from the plans the operator wrote in the plugin's settings.
+/// plugin keeps no state between calls. A server is a QEMU machine cloned from a template, its provisioning reference
+/// is the machine's numeric id, and its plan comes from the plans the operator wrote in the plugin's settings.
 /// </summary>
 /// <remarks>
 /// The plugin signs in with an API token: the server's user name holds the token id (<c>user@realm!tokenid</c>) and its
 /// API token holds the secret. The platform answers 401 or 403 for a token it does not accept, which is a refusal;
-/// every
-/// other failure, a task that ends badly and a wait that runs out are exceptions, because the outcome is then unknown
-/// and the
-/// host retries. The platform's own sentences are never read, returned or logged.
+/// every other failure, a task that ends badly and a wait that runs out are exceptions, because the outcome is then
+/// unknown and the host retries. The platform's own sentences are never read, returned or logged.
 /// </remarks>
 public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVirtualServerListPlugin
 {
@@ -175,18 +172,13 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
             session => session.Lifecycle.ResetRootPasswordAsync(context, ct));
     }
 
-    /// <summary>
-    /// Answers that a console is not offered. Proxmox VE hands out a console only to a signed in web session, and an
-    /// API
-    /// token cannot give the client an address that opens one, so the host stops offering the feature for this plugin.
-    /// </summary>
-    /// <param name="context">The platform and the server.</param>
-    /// <param name="ct">Cancellation token.</param>
-    /// <returns>Always <c>NotSupported</c>; no call is made to the platform.</returns>
+    /// <inheritdoc/>
     public Task<ValueResult<VirtualServerConsole, PanelRefusalReason>> CreateConsoleSessionAsync(
         PanelAccountContext context,
         CancellationToken ct)
     {
+        // Proxmox VE hands out a console only to a signed in web session, and an API token cannot give the client an
+        // address that opens one, so the feature is not offered and the platform is not called.
         return Task.FromResult(ValueResult<VirtualServerConsole, PanelRefusalReason>.NotSupported());
     }
 
@@ -212,19 +204,12 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
             session => session.Reports.ListImagesAsync(ct));
     }
 
-    /// <summary>
-    /// Lists the plans the operator wrote in the plugin's settings. Proxmox VE has no plans of its own, so the answer
-    /// does not
-    /// depend on the platform and no call is made to it.
-    /// </summary>
-    /// <param name="context">The platform; not used, because the plans are the plugin's own setting.</param>
-    /// <param name="ct">Cancellation token.</param>
-    /// <returns>Every plan once, in the order they were written; an empty list when none is written.</returns>
-    /// <exception cref="FormatException">The plans setting is malformed.</exception>
+    /// <inheritdoc/>
     public Task<ValueResult<IReadOnlyList<VirtualServerPlan>, PanelRefusalReason>> ListPlansAsync(
         VirtualServerCatalogContext context,
         CancellationToken ct)
     {
+        // The plans are the operator's own setting, so the platform is not called; a malformed setting throws.
         var plans = ProxmoxPlanCatalogue.Parse(PlansText())
             .Plans
             .Select(plan => new VirtualServerPlan(plan.Name, plan.Cores, plan.MemoryBytes, plan.DiskBytes))
@@ -282,7 +267,7 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
         }
         catch (ProxmoxAccessDeniedException)
         {
-            Logger.LogWarning("Proxmox VE did not accept the token of server {ServerId}.", server.ServerId);
+            Logger.LogWarning(ProxmoxLogMessages.TokenNotAccepted, server.ServerId);
             return refused(PanelRefusalReason.AccessDenied);
         }
     }
@@ -290,8 +275,8 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
     /// <summary>Builds the session for a server.</summary>
     /// <param name="server">The server the host saved.</param>
     /// <returns>
-    /// The session, or <see langword="null"/> when the saved server cannot be called (no token, no user, an unusable
-    /// address).
+    /// The session, or <see langword="null"/> when the saved server cannot be called (no token, no user, an
+    /// unusable address).
     /// </returns>
     private ProxmoxSession? SessionFor(PanelServerConnection server)
     {

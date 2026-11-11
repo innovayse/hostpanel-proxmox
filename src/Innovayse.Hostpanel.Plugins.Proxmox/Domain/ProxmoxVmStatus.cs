@@ -10,7 +10,7 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 /// <param name="MemoryUsedBytes">The memory in use, or <see langword="null"/> when not reported.</param>
 /// <param name="MemoryLimitBytes">The memory the machine has, or <see langword="null"/> when not reported.</param>
 /// <param name="DiskLimitBytes">The size of the boot disk, or <see langword="null"/> when not reported.</param>
-public sealed record ProxmoxVmStatus(
+internal sealed record ProxmoxVmStatus(
     ProxmoxPower Power,
     double? CpuFraction,
     long? MemoryUsedBytes,

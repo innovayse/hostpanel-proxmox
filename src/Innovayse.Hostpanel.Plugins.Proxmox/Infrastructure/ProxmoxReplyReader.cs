@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure.Dtos;
-using Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure.Exceptions;
+using Innovayse.Hostpanel.Plugins.Proxmox.Domain.Exceptions;
 
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure;
 
@@ -25,7 +25,7 @@ internal static class ProxmoxReplyReader
         }
         catch (JsonException)
         {
-            throw new ProxmoxApiException(operation, httpStatus, "the answer is not JSON");
+            throw new ProxmoxApiException(operation, httpStatus, ProxmoxProblems.NotJson);
         }
 
         using (document)
@@ -33,16 +33,16 @@ internal static class ProxmoxReplyReader
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty(ProxmoxFields.Data, out var data))
             {
-                throw new ProxmoxApiException(operation, httpStatus, "the answer is not an object with a data member");
+                throw new ProxmoxApiException(operation, httpStatus, ProxmoxProblems.NotTheApi);
             }
 
             return data.ValueKind switch
             {
-                JsonValueKind.Object => new ProxmoxReplyWire(null, ReadObject(data), []),
-                JsonValueKind.Array => new ProxmoxReplyWire(null, null, ReadItems(data)),
-                JsonValueKind.String => new ProxmoxReplyWire(data.GetString(), null, []),
-                JsonValueKind.Number => new ProxmoxReplyWire(data.GetRawText(), null, []),
-                _ => new ProxmoxReplyWire(null, null, []),
+                JsonValueKind.Object => new ProxmoxReplyWire(httpStatus, null, ReadObject(data), []),
+                JsonValueKind.Array => new ProxmoxReplyWire(httpStatus, null, null, ReadItems(data)),
+                JsonValueKind.String => new ProxmoxReplyWire(httpStatus, data.GetString(), null, []),
+                JsonValueKind.Number => new ProxmoxReplyWire(httpStatus, data.GetRawText(), null, []),
+                _ => new ProxmoxReplyWire(httpStatus, null, null, []),
             };
         }
     }

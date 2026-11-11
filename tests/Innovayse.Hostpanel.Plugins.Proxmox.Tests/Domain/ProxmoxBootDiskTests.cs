@@ -44,4 +44,17 @@ public sealed class ProxmoxBootDiskTests
         Assert.Null(
             ProxmoxBootDisk.Find(new Dictionary<string, string> { ["boot"] = "order=scsi", ["scsi"] = "x:y,size=8G" }));
     }
+
+    /// <summary>A member that only starts like the optical marker does not make a drive an optical one.</summary>
+    [Fact]
+    public void Find_MemberThatOnlyResemblesTheOpticalMarker_IsStillADisk()
+    {
+        var configuration = new Dictionary<string, string>
+        {
+            ["boot"] = "order=scsi0",
+            ["scsi0"] = "x:y,tag=media=cdrom-like,size=8G",
+        };
+
+        Assert.Equal(new ProxmoxDisk("scsi0", 8L * ProxmoxSizes.BytesPerGiB), ProxmoxBootDisk.Find(configuration));
+    }
 }

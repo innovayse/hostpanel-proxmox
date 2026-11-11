@@ -24,6 +24,9 @@ public sealed class ProxmoxLifecycleTests
 
         Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
         Assert.Null(Harness.Cluster.Find(100));
+        Assert.Equal(
+            new[] { "POST nodes/pve1/qemu/100/status/shutdown", "DELETE nodes/pve1/qemu/100" },
+            Harness.Cluster.Changes.Select(change => $"{change.Method} {change.Path}").ToArray());
     }
 
     /// <summary>
@@ -56,8 +59,8 @@ public sealed class ProxmoxLifecycleTests
     }
 
     /// <summary>
-    /// A plan with more processors and memory restarts a running server around the change, and a repeat changes
-    /// nothing.
+    /// A plan with more processors and memory restarts a running server around the change, and a repeat
+    /// changes nothing.
     /// </summary>
     [Fact]
     public async Task ChangePlan_RunningServer_ResizesAndRestarts()
@@ -73,6 +76,15 @@ public sealed class ProxmoxLifecycleTests
         Assert.Equal(4096, machine.MemoryMiB);
         Assert.Equal(80, machine.DiskGiB);
         Assert.True(machine.Running);
+        Assert.Equal(
+            new[]
+            {
+                "PUT nodes/pve1/qemu/100/resize",
+                "POST nodes/pve1/qemu/100/status/shutdown",
+                "PUT nodes/pve1/qemu/100/config",
+                "POST nodes/pve1/qemu/100/status/start",
+            },
+            Harness.Cluster.Changes.Select(change => $"{change.Method} {change.Path}").ToArray());
     }
 
     /// <summary>
@@ -122,8 +134,8 @@ public sealed class ProxmoxLifecycleTests
     }
 
     /// <summary>
-    /// A new root password is set for the root user and a running server is restarted so it applies; no password comes
-    /// back.
+    /// A new root password is set for the root user and a running server is restarted so it applies; no password
+    /// comes back.
     /// </summary>
     [Fact]
     public async Task ResetRootPassword_RunningServer_SetsItAndRestarts()
@@ -139,6 +151,14 @@ public sealed class ProxmoxLifecycleTests
         Assert.Equal("New-pass-5521", machine.CloudInitPassword);
         Assert.Equal("root", machine.CloudInitUser);
         Assert.True(machine.Running);
+        Assert.Equal(
+            new[]
+            {
+                "PUT nodes/pve1/qemu/100/config",
+                "POST nodes/pve1/qemu/100/status/shutdown",
+                "POST nodes/pve1/qemu/100/status/start",
+            },
+            Harness.Cluster.Changes.Select(change => $"{change.Method} {change.Path}").ToArray());
     }
 
     /// <summary>A password with a line break is refused as rejected.</summary>
@@ -206,6 +226,63 @@ public sealed class ProxmoxLifecycleTests
 
         Assert.Equal(PanelRefusalReason.ImageUnknown, unknown.Reason);
         Assert.Equal(PanelRefusalReason.AccessDenied, suspended.Reason);
+        Assert.Empty(Harness.Cluster.Changes);
+    }
+
+    /// <summary>
+    /// A rebuild whose clone fails after the delete ends as the typed incomplete exception, which is logged with the
+    /// machine id and the service id, and the retry finds nothing under the reference.
+    /// </summary>
+    [Fact]
+    public async Task Rebuild_CloneFailsAfterTheDelete_ThrowsIncompleteAndTheRetryIsNotFound()
+    {
+        Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId);
+        Harness.Cluster.StatusWhen = request => request.Path.EndsWith("/clone", StringComparison.Ordinal) ? 500 : null;
+
+        var exception = await Assert.ThrowsAsync<ProxmoxRebuildIncompleteException>(
+            () => Harness.Provider.RebuildServerAsync(ProviderHarness.Rebuild(100), CancellationToken.None));
+        Harness.Cluster.StatusWhen = null;
+        var retry = await Harness.Provider.RebuildServerAsync(ProviderHarness.Rebuild(100), CancellationToken.None);
+
+        Assert.IsType<ProxmoxApiException>(exception.InnerException);
+        Assert.Contains(
+            Harness.Log.Lines,
+            line => line.Contains("100", StringComparison.Ordinal) && line.Contains("41", StringComparison.Ordinal));
+        Assert.Null(Harness.Cluster.Find(100));
+        Assert.Equal(PanelOperationOutcome.NotFound, retry.Outcome);
+    }
+
+    /// <summary>
+    /// A token that is refused in the middle of a rebuild, after the delete, is not a refusal: it throws as incomplete.
+    /// </summary>
+    /// <param name="status">The status of the refusal.</param>
+    [Theory]
+    [InlineData(401)]
+    [InlineData(403)]
+    public async Task Rebuild_TokenRefusedAfterTheDelete_ThrowsIncomplete(int status)
+    {
+        Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId);
+        Harness.Cluster.StatusWhen = request =>
+            request.Path.EndsWith("/clone", StringComparison.Ordinal) ? status : null;
+
+        var exception = await Assert.ThrowsAsync<ProxmoxRebuildIncompleteException>(
+            () => Harness.Provider.RebuildServerAsync(ProviderHarness.Rebuild(100), CancellationToken.None));
+
+        Assert.IsType<ProxmoxApiException>(exception.InnerException);
+    }
+
+    /// <summary>
+    /// A server in a state other than running or stopped is not stopped for a terminate: the call throws until
+    /// it settles.
+    /// </summary>
+    [Fact]
+    public async Task Terminate_PausedServer_Throws()
+    {
+        Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId).Paused = true;
+
+        await Assert.ThrowsAsync<ProxmoxMachineStateException>(
+            () => Harness.Provider.TerminateServerAsync(ProviderHarness.Terminate(100), CancellationToken.None));
+
         Assert.Empty(Harness.Cluster.Changes);
     }
 }

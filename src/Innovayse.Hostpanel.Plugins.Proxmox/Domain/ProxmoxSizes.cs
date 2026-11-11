@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 
 /// <summary>Sizes in bytes, and the one reading of the size text Proxmox VE puts in a disk entry.</summary>
-public static class ProxmoxSizes
+internal static class ProxmoxSizes
 {
     /// <summary>The bytes in one KiB.</summary>
     public const long BytesPerKiB = 1024;

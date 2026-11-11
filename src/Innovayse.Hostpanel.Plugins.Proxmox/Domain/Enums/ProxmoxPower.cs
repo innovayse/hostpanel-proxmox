@@ -3,7 +3,7 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Domain.Enums;
 /// <summary>
 /// The power state Proxmox VE reports for a virtual machine. The values start at 1 and 0 is not valid.
 /// </summary>
-public enum ProxmoxPower
+internal enum ProxmoxPower
 {
     /// <summary>The machine is running.</summary>
     Running = 1,

@@ -8,10 +8,8 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Tests.Support;
 
 /// <summary>
 /// The provider wired the way the host wires it, with the real classes and only the outside faked: a fake cluster
-/// behind a
-/// fake transport, a recording logger and a clock that moves only when the plugin waits. It also builds the contexts
-/// the
-/// tests send.
+/// behind a fake transport, a recording logger and a clock that moves only when the plugin waits. It also builds the
+/// contexts the tests send.
 /// </summary>
 internal sealed class ProviderHarness
 {

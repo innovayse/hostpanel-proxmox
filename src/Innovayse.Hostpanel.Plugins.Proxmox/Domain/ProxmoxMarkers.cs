@@ -6,7 +6,7 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 /// The marks the plugin leaves on a machine it makes, so it can tell its own machines from other ones and know where a
 /// create got to. Proxmox VE has no field for either, so a description and two tags carry them.
 /// </summary>
-public static class ProxmoxMarkers
+internal static class ProxmoxMarkers
 {
     /// <summary>
     /// The tag a machine carries once the plugin finished making it. It is the last thing a create writes.
@@ -18,6 +18,24 @@ public static class ProxmoxMarkers
 
     /// <summary>The start of the description the plugin gives a machine at the moment it is cloned.</summary>
     private const string DescriptionPrefix = "Managed by Hostpanel, service ";
+
+    /// <summary>Tells whether a tag text marks a machine the plugin finished making.</summary>
+    /// <param name="tags">The tag text, or <see langword="null"/> for none.</param>
+    /// <returns><see langword="true"/> when the text holds the managed tag.</returns>
+    public static bool IsManaged(string? tags)
+    {
+        return ProxmoxTags.Contains(tags, ManagedTag);
+    }
+
+    /// <summary>
+    /// Tells whether a tag text marks a server the host has suspended. The one rule every reader uses.
+    /// </summary>
+    /// <param name="tags">The tag text, or <see langword="null"/> for none.</param>
+    /// <returns><see langword="true"/> when the text holds the suspended tag.</returns>
+    public static bool IsSuspended(string? tags)
+    {
+        return ProxmoxTags.Contains(tags, SuspendedTag);
+    }
 
     /// <summary>Builds the description of the machine of a service.</summary>
     /// <param name="serviceId">The host's id of the service.</param>

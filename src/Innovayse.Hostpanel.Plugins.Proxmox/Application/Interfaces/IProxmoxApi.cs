@@ -5,12 +5,11 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Application.Interfaces;
 
 /// <summary>
 /// The calls the plugin makes to one Proxmox VE cluster, in the plugin's own terms. A token the platform does not
-/// accept is
-/// a <see cref="Domain.Exceptions.ProxmoxAccessDeniedException"/>; any other failure, and any answer that is not the
-/// platform's API, is an exception too, because the outcome is then unknown and the host retries. A call that starts an
-/// asynchronous task returns it, and the caller waits for it.
+/// accept is a <see cref="Domain.Exceptions.ProxmoxAccessDeniedException"/>; any other failure, and any answer that is
+/// not the platform's API, is an exception too, because the outcome is then unknown and the host retries. A call that
+/// starts an asynchronous task returns it, and the caller waits for it.
 /// </summary>
-public interface IProxmoxApi
+internal interface IProxmoxApi
 {
     /// <summary>Reads the version of the platform.</summary>
     /// <param name="ct">Cancellation token.</param>

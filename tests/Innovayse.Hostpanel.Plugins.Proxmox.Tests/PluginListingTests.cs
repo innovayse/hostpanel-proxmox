@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using Innovayse.Hostpanel.Plugins.Proxmox.Tests.Support;
 
@@ -25,8 +27,26 @@ public sealed partial class PluginListingTests
     /// <summary>The height every picture in the package is drawn at, in pixels.</summary>
     private const int ExpectedHeight = 1000;
 
+    /// <summary>
+    /// The SHA-256 of the path data of the official full lockup, as <see cref="PathDataHash"/> reads it.
+    /// </summary>
+    private const string LockupPathHash = "7773f499c48364607a70a8a8a811183fa0991b74a88ba7836402ed5d8d8ee374";
+
+    /// <summary>
+    /// The SHA-256 of the path data of the official stacked logo, as <see cref="PathDataHash"/> reads it.
+    /// </summary>
+    private const string StackedPathHash = "afa3b375b1dbb0ea40db385eceb2b184fe684de76ae1d4101db76126eda43ad2";
+
+    /// <summary>The separator between the path data of two shapes in the text that is hashed.</summary>
+    private const char PathSeparator = (char)10;
+
     /// <summary>The cover file name.</summary>
     private const string CoverFile = "proxmox-cover.webp";
+
+    /// <summary>A path data attribute of an SVG shape.</summary>
+    /// <returns>The pattern; its first group is the path data.</returns>
+    [GeneratedRegex("\\sd=\"([^\"]*)\"", RegexOptions.CultureInvariant)]
+    private static partial Regex PathDataPattern();
 
     /// <summary>A tag: 2 to 30 lowercase letters, digits or hyphens.</summary>
     /// <returns>The pattern.</returns>
@@ -46,6 +66,27 @@ public sealed partial class PluginListingTests
         return tags.EnumerateArray().Select(tag => tag.GetString() ?? string.Empty).ToList();
     }
 
+    /// <summary>Collapses every run of white space of a text to one space and trims it.</summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The collapsed text.</returns>
+    private static string Collapse(string text)
+    {
+        return string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    /// <summary>
+    /// Hashes the path data of every shape of an SVG, in order, with the white space inside each path collapsed.
+    /// </summary>
+    /// <param name="svg">The SVG text.</param>
+    /// <returns>The SHA-256 as lower case hex.</returns>
+    private static string PathDataHash(string svg)
+    {
+        var paths = PathDataPattern().Matches(svg)
+            .Select(match => Collapse(match.Groups[1].Value));
+        var bytes = Encoding.UTF8.GetBytes(string.Join(PathSeparator, paths));
+        return Convert.ToHexStringLower(SHA256.HashData(bytes));
+    }
+
     /// <summary>The manifest lists one to ten tags, each well formed, none twice.</summary>
     [Fact]
     public void Manifest_ListsWellFormedTags()
@@ -59,24 +100,6 @@ public sealed partial class PluginListingTests
     }
 
     /// <summary>
-    /// The cover is a real WebP image inside the marketplace limits, in the folder that ships in the package.
-    /// </summary>
-    [Fact]
-    public void Cover_IsARealWebpImageWithinTheMarketplaceLimits()
-    {
-        var path = Path.Combine(RepositoryFiles.Root(), "screenshots", CoverFile);
-        var bytes = File.ReadAllBytes(path);
-        var size = WebpHeader.ReadSize(bytes);
-
-        Assert.InRange(bytes.Length, 1, MaxImageBytes);
-        Assert.NotNull(size);
-        Assert.InRange(size!.Value.Width, 1, MaxSidePixels);
-        Assert.InRange(size.Value.Height, 1, MaxSidePixels);
-        Assert.Equal(ExpectedWidth, size.Value.Width);
-        Assert.Equal(ExpectedHeight, size.Value.Height);
-    }
-
-    /// <summary>
     /// Every image in the screenshots folder is a real WebP inside the marketplace limits, there are at most ten, and
     /// each has its editable SVG source in the design folder.
     /// </summary>
@@ -87,6 +110,7 @@ public sealed partial class PluginListingTests
         var files = Directory.GetFiles(Path.Combine(RepositoryFiles.Root(), "screenshots"), "*.webp");
 
         Assert.InRange(files.Length, 2, maxScreenshots);
+        Assert.Contains(CoverFile, files.Select(file => Path.GetFileName(file)));
         foreach (var file in files)
         {
             var bytes = File.ReadAllBytes(file);
@@ -103,18 +127,6 @@ public sealed partial class PluginListingTests
                     Path.Combine(RepositoryFiles.Root(), "design", Path.GetFileNameWithoutExtension(file) + ".svg")),
                 file + " needs its SVG source");
         }
-    }
-
-    /// <summary>
-    /// The editable source of the cover stays in the repository, so the picture can be changed without redrawing it.
-    /// </summary>
-    [Fact]
-    public void Cover_HasItsSvgSource()
-    {
-        var path = Path.Combine(RepositoryFiles.Root(), "design", "proxmox-cover.svg");
-
-        Assert.True(File.Exists(path));
-        Assert.Contains("<svg", File.ReadAllText(path), StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -137,16 +149,27 @@ public sealed partial class PluginListingTests
     }
 
     /// <summary>
-    /// The logo file kept in the design folder is the official full lockup, with its brand orange and the added role
-    /// and title.
+    /// The logo file kept in the design folder is the official full lockup: the path data of its shapes hashes to the
+    /// value of the official file, so a redrawn or edited shape fails here. Whitespace inside a path is not part of it.
     /// </summary>
     [Fact]
-    public void Logo_IsTheOfficialLockup()
+    public void Logo_HasTheOfficialPathData()
     {
         var text = File.ReadAllText(Path.Combine(RepositoryFiles.Root(), "design", "proxmox-logo.svg"));
 
-        Assert.Contains("#e57000", text, StringComparison.Ordinal);
+        Assert.Equal(LockupPathHash, PathDataHash(text));
         Assert.Contains("role=\"img\"", text, StringComparison.Ordinal);
-        Assert.Contains("<title", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The icon is the official stacked logo: the path data of its shapes hashes to the value of the official file.
+    /// </summary>
+    [Fact]
+    public void Icon_HasTheOfficialPathData()
+    {
+        var text = File.ReadAllText(
+            Path.Combine(RepositoryFiles.Root(), "src", "Innovayse.Hostpanel.Plugins.Proxmox", "assets", "icon.svg"));
+
+        Assert.Equal(StackedPathHash, PathDataHash(text));
     }
 }

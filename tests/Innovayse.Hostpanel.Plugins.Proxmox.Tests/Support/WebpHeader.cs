@@ -14,8 +14,8 @@ internal static class WebpHeader
     /// <summary>Reads the width and the height of a WebP image.</summary>
     /// <param name="bytes">The file content.</param>
     /// <returns>
-    /// The width and height, or <see langword="null"/> when the content is not a lossy, lossless or extended WebP
-    /// image.
+    /// The width and height, or <see langword="null"/> when the content is not a lossy, lossless or extended
+    /// WebP image.
     /// </returns>
     public static (int Width, int Height)? ReadSize(byte[] bytes)
     {

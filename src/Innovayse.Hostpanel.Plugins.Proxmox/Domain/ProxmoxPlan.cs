@@ -7,7 +7,7 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 /// <param name="Cores">The number of virtual processors.</param>
 /// <param name="MemoryMiB">The memory in MiB.</param>
 /// <param name="DiskGiB">The size of the boot disk in GiB.</param>
-public sealed record ProxmoxPlan(string Name, int Cores, int MemoryMiB, int DiskGiB)
+internal sealed record ProxmoxPlan(string Name, int Cores, int MemoryMiB, int DiskGiB)
 {
     /// <summary>Gets the memory in bytes.</summary>
     public long MemoryBytes => MemoryMiB * ProxmoxSizes.BytesPerMiB;

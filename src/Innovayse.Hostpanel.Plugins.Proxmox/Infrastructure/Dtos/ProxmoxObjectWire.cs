@@ -5,9 +5,8 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure.Dtos;
 
 /// <summary>
 /// One JSON object of a Proxmox VE answer, flattened to its scalar members as text. Proxmox VE writes the same figure
-/// as a
-/// number in one version and as text in another, so every member is read through one lenient accessor here instead of
-/// through a typed shape that would break on the difference.
+/// as a number in one version and as text in another, so every member is read through one lenient accessor here instead
+/// of through a typed shape that would break on the difference.
 /// </summary>
 /// <param name="Fields">
 /// The scalar members by name: a string as it is, a number as its digits, a boolean as <c>true</c> or <c>false</c>.
@@ -43,6 +42,7 @@ internal sealed record ProxmoxObjectWire(IReadOnlyDictionary<string, string> Fie
 
         // A figure such as 2.0 is a whole number written with a fraction; one such as 2.5 is not.
         if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
+            && double.IsFinite(number)
             && number == Math.Floor(number)
             && Math.Abs(number) < long.MaxValue)
         {
@@ -69,7 +69,9 @@ internal sealed record ProxmoxObjectWire(IReadOnlyDictionary<string, string> Fie
     public double? Number(string name)
     {
         var text = Text(name);
-        if (text is null || !double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
+        if (text is null
+            || !double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
+            || !double.IsFinite(number))
         {
             return null;
         }

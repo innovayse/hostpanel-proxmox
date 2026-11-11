@@ -20,6 +20,11 @@ internal sealed class FakeMachine
     /// <summary>Gets or sets a value indicating whether the machine runs.</summary>
     public bool Running { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the machine is paused, a state that is neither running nor stopped.
+    /// </summary>
+    public bool Paused { get; set; }
+
     /// <summary>Gets or sets the description, or <see langword="null"/> for none.</summary>
     public string? Description { get; set; }
 

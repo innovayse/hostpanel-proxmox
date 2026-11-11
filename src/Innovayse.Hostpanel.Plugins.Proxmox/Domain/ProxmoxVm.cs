@@ -16,7 +16,7 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 /// <param name="DiskBytes">
 /// The size of the boot disk in bytes, or <see langword="null"/> when the platform did not say.
 /// </param>
-public sealed record ProxmoxVm(
+internal sealed record ProxmoxVm(
     int Vmid,
     string Node,
     string? Name,
@@ -27,6 +27,9 @@ public sealed record ProxmoxVm(
     long? MemoryBytes,
     long? DiskBytes)
 {
+    /// <summary>Gets a value indicating whether the plugin made the machine and finished it.</summary>
+    public bool IsManaged => ProxmoxMarkers.IsManaged(Tags);
+
     /// <summary>Gets a value indicating whether the machine carries the tag of a suspended server.</summary>
-    public bool IsSuspended => ProxmoxTags.Contains(Tags, ProxmoxMarkers.SuspendedTag);
+    public bool IsSuspended => ProxmoxMarkers.IsSuspended(Tags);
 }

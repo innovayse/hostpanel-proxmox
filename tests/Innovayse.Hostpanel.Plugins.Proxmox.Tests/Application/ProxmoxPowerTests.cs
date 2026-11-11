@@ -148,4 +148,23 @@ public sealed class ProxmoxPowerTests
         Assert.Null(machine.Tags);
         Assert.Equal("tags", Harness.Cluster.Changes.Single().Form["delete"]);
     }
+
+    /// <summary>
+    /// A server in a state other than running or stopped is refused with the other reason by start, stop and suspend.
+    /// </summary>
+    [Fact]
+    public async Task PausedServer_IsRefusedByStartStopAndSuspend()
+    {
+        Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId).Paused = true;
+
+        var start = await Harness.Provider.StartServerAsync(ProviderHarness.Account(100), CancellationToken.None);
+        var stop = await Harness.Provider.StopServerAsync(ProviderHarness.Account(100), CancellationToken.None);
+        var reboot = await Harness.Provider.RebootServerAsync(ProviderHarness.Account(100), CancellationToken.None);
+        var suspend = await Harness.Provider.SuspendServerAsync(ProviderHarness.Suspend(100), CancellationToken.None);
+
+        Assert.All(
+            new[] { start, stop, reboot, suspend },
+            result => Assert.Equal(PanelRefusalReason.Other, result.Reason));
+        Assert.Empty(Harness.Cluster.Changes);
+    }
 }

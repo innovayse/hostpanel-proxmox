@@ -19,4 +19,15 @@ public sealed class ProxmoxMarkersTests
         Assert.False(ProxmoxMarkers.IsOwnedBy("another machine", 41));
         Assert.False(ProxmoxMarkers.IsOwnedBy(null, 41));
     }
+
+    /// <summary>The managed and suspended rules read the tag text without regard to case, and nothing else.</summary>
+    [Fact]
+    public void IsManagedAndIsSuspended_ReadTheTags()
+    {
+        Assert.True(ProxmoxMarkers.IsManaged("prod;HostPanel"));
+        Assert.False(ProxmoxMarkers.IsManaged("prod;hostpanel-suspended"));
+        Assert.True(ProxmoxMarkers.IsSuspended("hostpanel;hostpanel-suspended"));
+        Assert.False(ProxmoxMarkers.IsSuspended("hostpanel"));
+        Assert.False(ProxmoxMarkers.IsSuspended(null));
+    }
 }
