@@ -20,7 +20,8 @@ public static class ProxmoxVmIds
     /// <returns><see langword="true"/> when the text is a whole number in the range Proxmox VE uses.</returns>
     public static bool TryParse(string? text, out int vmid)
     {
-        return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out vmid) && vmid >= Min
+        return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out vmid)
+            && vmid >= Min
             && vmid <= Max;
     }
 

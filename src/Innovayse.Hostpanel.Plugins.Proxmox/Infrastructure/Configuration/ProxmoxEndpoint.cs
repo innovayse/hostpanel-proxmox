@@ -147,8 +147,8 @@ public sealed class ProxmoxEndpoint
             return false;
         }
 
-        return tokenId.All(character => !char.IsWhiteSpace(character) && !char.IsControl(character)
-            && character != SecretSeparator);
+        return tokenId.All(
+            character => !char.IsWhiteSpace(character) && !char.IsControl(character) && character != SecretSeparator);
     }
 
     /// <summary>

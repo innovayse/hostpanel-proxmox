@@ -1,4 +1,3 @@
-using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.Proxmox.Tests.Support;
 
@@ -50,8 +49,13 @@ public sealed class ProxmoxEndpointTests
     [InlineData("hostpanel@pve!panel", "secret", "pve.example.test", 70000)]
     public void TryCreate_UnusableServer_GivesNoEndpoint(string? username, string? secret, string host, int? port)
     {
-        var server = ProviderHarness.Server() with { Username = username, ApiToken = secret, Hostname = host,
-            Port = port };
+        var server = ProviderHarness.Server() with
+        {
+            Username = username,
+            ApiToken = secret,
+            Hostname = host,
+            Port = port,
+        };
 
         Assert.Null(ProxmoxEndpoint.TryCreate(server));
     }
@@ -77,7 +81,8 @@ public sealed class ProxmoxEndpointTests
 
         endpoint?.Authorize(message);
 
-        Assert.Equal($"PVEAPIToken={ProviderHarness.TokenId}={ProviderHarness.TokenSecret}",
+        Assert.Equal(
+            $"PVEAPIToken={ProviderHarness.TokenId}={ProviderHarness.TokenSecret}",
             Assert.Single(message.Headers.GetValues("Authorization")));
     }
 

@@ -115,7 +115,8 @@ public sealed class ProxmoxPlanCatalogue
             return null;
         }
 
-        if (!TryPositive(parts[1], out var cores) || !TryPositive(parts[2], out var memory)
+        if (!TryPositive(parts[1], out var cores)
+            || !TryPositive(parts[2], out var memory)
             || !TryPositive(parts[3], out var disk))
         {
             return null;
@@ -138,7 +139,7 @@ public sealed class ProxmoxPlanCatalogue
     /// <returns>The exception, which names the line number and nothing the line held.</returns>
     private static FormatException Malformed(int lineNumber)
     {
-        return new FormatException(string.Create(CultureInfo.InvariantCulture,
-            $"The plans setting is malformed at line {lineNumber}."));
+        return new FormatException(
+            string.Create(CultureInfo.InvariantCulture, $"The plans setting is malformed at line {lineNumber}."));
     }
 }

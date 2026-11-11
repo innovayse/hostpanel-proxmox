@@ -12,7 +12,10 @@ internal sealed class ProxmoxCall
     /// <param name="operation">The name of the call for a failure message, from <c>ProxmoxOperations</c>.</param>
     /// <param name="path">The path below the API root, with every segment escaped.</param>
     /// <param name="arguments">The arguments in clear text; a secret among them is only ever in a form body.</param>
-    public ProxmoxCall(HttpMethod method, string operation, string path,
+    public ProxmoxCall(
+        HttpMethod method,
+        string operation,
+        string path,
         IReadOnlyList<KeyValuePair<string, string>> arguments)
     {
         Method = method;

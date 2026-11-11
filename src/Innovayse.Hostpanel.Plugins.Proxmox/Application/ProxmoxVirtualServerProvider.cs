@@ -81,7 +81,8 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
 
     /// <inheritdoc/>
     public Task<ValueResult<VirtualServerInstance, PanelRefusalReason>> CreateServerAsync(
-        VirtualServerCreateContext context, CancellationToken ct)
+        VirtualServerCreateContext context,
+        CancellationToken ct)
     {
         return RunAsync(
             context.Server,
@@ -92,48 +93,61 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
     /// <inheritdoc/>
     public Task<PanelActionResult> StartServerAsync(PanelAccountContext context, CancellationToken ct)
     {
-        return RunAsync(context.Server, PanelActionResult.Refused, session
-            => session.Power.StartAsync(context.Service, ct));
+        return RunAsync(
+            context.Server,
+            PanelActionResult.Refused,
+            session => session.Power.StartAsync(context.Service, ct));
     }
 
     /// <inheritdoc/>
     public Task<PanelActionResult> StopServerAsync(PanelAccountContext context, CancellationToken ct)
     {
-        return RunAsync(context.Server, PanelActionResult.Refused, session
-            => session.Power.StopAsync(context.Service, ct));
+        return RunAsync(
+            context.Server,
+            PanelActionResult.Refused,
+            session => session.Power.StopAsync(context.Service, ct));
     }
 
     /// <inheritdoc/>
     public Task<PanelActionResult> RebootServerAsync(PanelAccountContext context, CancellationToken ct)
     {
-        return RunAsync(context.Server, PanelActionResult.Refused, session
-            => session.Power.RebootAsync(context.Service, ct));
+        return RunAsync(
+            context.Server,
+            PanelActionResult.Refused,
+            session => session.Power.RebootAsync(context.Service, ct));
     }
 
     /// <inheritdoc/>
     public Task<PanelActionResult> SuspendServerAsync(PanelSuspendContext context, CancellationToken ct)
     {
-        return RunAsync(context.Server, PanelActionResult.Refused, session
-            => session.Power.SuspendAsync(context.Service, ct));
+        return RunAsync(
+            context.Server,
+            PanelActionResult.Refused,
+            session => session.Power.SuspendAsync(context.Service, ct));
     }
 
     /// <inheritdoc/>
     public Task<PanelActionResult> UnsuspendServerAsync(PanelAccountContext context, CancellationToken ct)
     {
-        return RunAsync(context.Server, PanelActionResult.Refused, session
-            => session.Power.UnsuspendAsync(context.Service, ct));
+        return RunAsync(
+            context.Server,
+            PanelActionResult.Refused,
+            session => session.Power.UnsuspendAsync(context.Service, ct));
     }
 
     /// <inheritdoc/>
     public Task<PanelActionResult> TerminateServerAsync(PanelTerminateContext context, CancellationToken ct)
     {
-        return RunAsync(context.Server, PanelActionResult.Refused, session
-            => session.Lifecycle.TerminateAsync(context, ct));
+        return RunAsync(
+            context.Server,
+            PanelActionResult.Refused,
+            session => session.Lifecycle.TerminateAsync(context, ct));
     }
 
     /// <inheritdoc/>
     public Task<ValueResult<VirtualServerRootPassword, PanelRefusalReason>> RebuildServerAsync(
-        VirtualServerRebuildContext context, CancellationToken ct)
+        VirtualServerRebuildContext context,
+        CancellationToken ct)
     {
         return RunAsync(
             context.Server,
@@ -144,13 +158,16 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
     /// <inheritdoc/>
     public Task<PanelActionResult> ChangePlanAsync(PanelChangePackageContext context, CancellationToken ct)
     {
-        return RunAsync(context.Server, PanelActionResult.Refused, session
-            => session.Lifecycle.ChangePlanAsync(context, ct));
+        return RunAsync(
+            context.Server,
+            PanelActionResult.Refused,
+            session => session.Lifecycle.ChangePlanAsync(context, ct));
     }
 
     /// <inheritdoc/>
     public Task<ValueResult<VirtualServerRootPassword, PanelRefusalReason>> ResetRootPasswordAsync(
-        PanelChangePasswordContext context, CancellationToken ct)
+        PanelChangePasswordContext context,
+        CancellationToken ct)
     {
         return RunAsync(
             context.Server,
@@ -167,13 +184,15 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Always <c>NotSupported</c>; no call is made to the platform.</returns>
     public Task<ValueResult<VirtualServerConsole, PanelRefusalReason>> CreateConsoleSessionAsync(
-        PanelAccountContext context, CancellationToken ct)
+        PanelAccountContext context,
+        CancellationToken ct)
     {
         return Task.FromResult(ValueResult<VirtualServerConsole, PanelRefusalReason>.NotSupported());
     }
 
     /// <inheritdoc/>
-    public Task<ValueResult<VirtualServerUsage, PanelRefusalReason>> GetServerUsageAsync(PanelAccountContext context,
+    public Task<ValueResult<VirtualServerUsage, PanelRefusalReason>> GetServerUsageAsync(
+        PanelAccountContext context,
         CancellationToken ct)
     {
         return RunAsync(
@@ -184,7 +203,8 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
 
     /// <inheritdoc/>
     public Task<ValueResult<IReadOnlyList<VirtualServerImage>, PanelRefusalReason>> ListImagesAsync(
-        VirtualServerCatalogContext context, CancellationToken ct)
+        VirtualServerCatalogContext context,
+        CancellationToken ct)
     {
         return RunAsync(
             context.Server,
@@ -202,7 +222,8 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
     /// <returns>Every plan once, in the order they were written; an empty list when none is written.</returns>
     /// <exception cref="FormatException">The plans setting is malformed.</exception>
     public Task<ValueResult<IReadOnlyList<VirtualServerPlan>, PanelRefusalReason>> ListPlansAsync(
-        VirtualServerCatalogContext context, CancellationToken ct)
+        VirtualServerCatalogContext context,
+        CancellationToken ct)
     {
         var plans = ProxmoxPlanCatalogue.Parse(PlansText())
             .Plans
@@ -212,7 +233,8 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
     }
 
     /// <inheritdoc/>
-    public async Task<PanelConnectionTestResult> TestServerConnectionAsync(PanelTestConnectionContext context,
+    public async Task<PanelConnectionTestResult> TestServerConnectionAsync(
+        PanelTestConnectionContext context,
         CancellationToken ct)
     {
         var session = SessionFor(context.Server);
@@ -227,8 +249,10 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
     /// <inheritdoc/>
     public Task<PanelAccountListResult> ListServersAsync(PanelListAccountsContext context, CancellationToken ct)
     {
-        return RunAsync(context.Server, PanelAccountListResult.Refused, session
-            => session.Reports.ListServersAsync(context.Cursor, ct));
+        return RunAsync(
+            context.Server,
+            PanelAccountListResult.Refused,
+            session => session.Reports.ListServersAsync(context.Cursor, ct));
     }
 
     /// <summary>

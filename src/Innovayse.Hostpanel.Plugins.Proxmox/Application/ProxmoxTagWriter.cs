@@ -50,7 +50,10 @@ public sealed class ProxmoxTagWriter
             return;
         }
 
-        await _api.ChangeConfigAsync(node, vmid, new ProxmoxConfigChange(Tags: ProxmoxTags.Remove(currentTags, tag)),
+        await _api.ChangeConfigAsync(
+            node,
+            vmid,
+            new ProxmoxConfigChange(Tags: ProxmoxTags.Remove(currentTags, tag)),
             ct);
     }
 }

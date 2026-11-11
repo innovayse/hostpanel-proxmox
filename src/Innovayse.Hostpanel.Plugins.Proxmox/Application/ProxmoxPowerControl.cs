@@ -38,7 +38,11 @@ public sealed class ProxmoxPowerControl
     /// <param name="inventory">Finds the machine of a service.</param>
     /// <param name="tags">Writes the suspension tag.</param>
     /// <param name="logger">Structured logger.</param>
-    public ProxmoxPowerControl(IProxmoxApi api, ProxmoxWaiter waiter, ProxmoxInventory inventory, ProxmoxTagWriter tags,
+    public ProxmoxPowerControl(
+        IProxmoxApi api,
+        ProxmoxWaiter waiter,
+        ProxmoxInventory inventory,
+        ProxmoxTagWriter tags,
         ILogger logger)
     {
         _api = api;
@@ -74,7 +78,9 @@ public sealed class ProxmoxPowerControl
         }
 
         await StartMachineAsync(server.Vm.Node, server.Vm.Vmid, ct);
-        _logger.LogInformation("Proxmox VE server {Vmid} of service {ServiceId} started.", server.Vm.Vmid,
+        _logger.LogInformation(
+            "Proxmox VE server {Vmid} of service {ServiceId} started.",
+            server.Vm.Vmid,
             service.ServiceId);
         return PanelActionResult.Done();
     }
@@ -97,7 +103,9 @@ public sealed class ProxmoxPowerControl
         }
 
         await EnsureStoppedAsync(server.Vm, ct);
-        _logger.LogInformation("Proxmox VE server {Vmid} of service {ServiceId} stopped.", server.Vm.Vmid,
+        _logger.LogInformation(
+            "Proxmox VE server {Vmid} of service {ServiceId} stopped.",
+            server.Vm.Vmid,
             service.ServiceId);
         return PanelActionResult.Done();
     }
@@ -129,7 +137,9 @@ public sealed class ProxmoxPowerControl
 
         var task = await _api.RebootAsync(server.Vm.Node, server.Vm.Vmid, ct);
         await _waiter.WaitForTaskAsync(task, ct);
-        _logger.LogInformation("Proxmox VE server {Vmid} of service {ServiceId} restarted.", server.Vm.Vmid,
+        _logger.LogInformation(
+            "Proxmox VE server {Vmid} of service {ServiceId} restarted.",
+            server.Vm.Vmid,
             service.ServiceId);
         return PanelActionResult.Done();
     }
@@ -158,7 +168,9 @@ public sealed class ProxmoxPowerControl
 
         await _tags.AddAsync(server.Vm.Node, server.Vm.Vmid, server.Config.Tags, ProxmoxMarkers.SuspendedTag, ct);
         await EnsureStoppedAsync(server.Vm, ct);
-        _logger.LogInformation("Proxmox VE server {Vmid} of service {ServiceId} suspended.", server.Vm.Vmid,
+        _logger.LogInformation(
+            "Proxmox VE server {Vmid} of service {ServiceId} suspended.",
+            server.Vm.Vmid,
             service.ServiceId);
         return PanelActionResult.Done();
     }
@@ -183,7 +195,9 @@ public sealed class ProxmoxPowerControl
         }
 
         await _tags.RemoveAsync(server.Vm.Node, server.Vm.Vmid, server.Config.Tags, ProxmoxMarkers.SuspendedTag, ct);
-        _logger.LogInformation("Proxmox VE server {Vmid} of service {ServiceId} unsuspended.", server.Vm.Vmid,
+        _logger.LogInformation(
+            "Proxmox VE server {Vmid} of service {ServiceId} unsuspended.",
+            server.Vm.Vmid,
             service.ServiceId);
         return PanelActionResult.Done();
     }

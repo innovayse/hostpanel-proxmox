@@ -19,6 +19,7 @@ public sealed record ProxmoxTiming(TimeSpan PollInterval, TimeSpan Timeout)
     private const int DefaultTimeoutSeconds = 120;
 
     /// <summary>Gets the timing production runs with.</summary>
-    public static ProxmoxTiming Default { get; } = new(TimeSpan.FromSeconds(DefaultPollSeconds),
+    public static ProxmoxTiming Default { get; } = new(
+        TimeSpan.FromSeconds(DefaultPollSeconds),
         TimeSpan.FromSeconds(DefaultTimeoutSeconds));
 }

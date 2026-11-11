@@ -90,7 +90,8 @@ public sealed class ProxmoxLifecycle
     /// A clone or a lock did not end in the time the plugin waits; the retry carries on.
     /// </exception>
     public async Task<ValueResult<VirtualServerInstance, PanelRefusalReason>> CreateAsync(
-        VirtualServerCreateContext context, CancellationToken ct)
+        VirtualServerCreateContext context,
+        CancellationToken ct)
     {
         if (!ProxmoxNames.IsValid(context.Name))
         {
@@ -114,8 +115,8 @@ public sealed class ProxmoxLifecycle
         }
 
         var machines = await _api.ListMachinesAsync(ct);
-        var existing = machines.FirstOrDefault(machine => !machine.IsTemplate
-            && string.Equals(machine.Name, context.Name, StringComparison.Ordinal));
+        var existing = machines.FirstOrDefault(
+            machine => !machine.IsTemplate && string.Equals(machine.Name, context.Name, StringComparison.Ordinal));
         if (existing is not null)
         {
             return await ResumeAsync(existing, plan, context, ct);
@@ -132,7 +133,9 @@ public sealed class ProxmoxLifecycle
         var clone = await _api.CloneAsync(template.Node, template.Vmid, order, ct);
         await _waiter.WaitForTaskAsync(clone, ct);
         await FinishAsync(template.Node, vmid, plan.Sizing, context.RootPassword, context.SshPublicKey, ct);
-        _logger.LogInformation("Proxmox VE server {Vmid} created for service {ServiceId}.", vmid,
+        _logger.LogInformation(
+            "Proxmox VE server {Vmid} created for service {ServiceId}.",
+            vmid,
             context.Service.ServiceId);
         return ValueResult<VirtualServerInstance, PanelRefusalReason>.Done(Instance(vmid));
     }
@@ -156,7 +159,8 @@ public sealed class ProxmoxLifecycle
     /// A delete, a clone or a lock did not end in the time the plugin waits.
     /// </exception>
     public async Task<ValueResult<VirtualServerRootPassword, PanelRefusalReason>> RebuildAsync(
-        VirtualServerRebuildContext context, CancellationToken ct)
+        VirtualServerRebuildContext context,
+        CancellationToken ct)
     {
         if (!ProxmoxVmIds.TryParse(context.ImageId, out var templateVmid))
         {
@@ -188,12 +192,16 @@ public sealed class ProxmoxLifecycle
 
         var sizing = SizingOf(server);
         await DeleteAsync(server.Vm, ct);
-        var order = new ProxmoxCloneOrder(server.Vm.Vmid, server.Vm.Name,
+        var order = new ProxmoxCloneOrder(
+            server.Vm.Vmid,
+            server.Vm.Name,
             ProxmoxMarkers.Description(context.Service.ServiceId));
         var clone = await _api.CloneAsync(template.Node, template.Vmid, order, ct);
         await _waiter.WaitForTaskAsync(clone, ct);
         await FinishAsync(template.Node, server.Vm.Vmid, sizing, context.RootPassword, null, ct);
-        _logger.LogInformation("Proxmox VE server {Vmid} of service {ServiceId} rebuilt.", server.Vm.Vmid,
+        _logger.LogInformation(
+            "Proxmox VE server {Vmid} of service {ServiceId} rebuilt.",
+            server.Vm.Vmid,
             context.Service.ServiceId);
         return ValueResult<VirtualServerRootPassword, PanelRefusalReason>.Done(new VirtualServerRootPassword(null));
     }
@@ -242,8 +250,12 @@ public sealed class ProxmoxLifecycle
 
         if (growDisk)
         {
-            await _api.ResizeDiskAsync(server.Vm.Node, server.Vm.Vmid, boot.Key,
-                ProxmoxSizes.ToGiBCeiling(plan.DiskBytes), ct);
+            await _api.ResizeDiskAsync(
+                server.Vm.Node,
+                server.Vm.Vmid,
+                boot.Key,
+                ProxmoxSizes.ToGiBCeiling(plan.DiskBytes),
+                ct);
         }
 
         if (resizeMachine)
@@ -251,7 +263,9 @@ public sealed class ProxmoxLifecycle
             await ResizeMachineAsync(server, plan.Sizing, ct);
         }
 
-        _logger.LogInformation("Proxmox VE server {Vmid} of service {ServiceId} moved to another plan.", server.Vm.Vmid,
+        _logger.LogInformation(
+            "Proxmox VE server {Vmid} of service {ServiceId} moved to another plan.",
+            server.Vm.Vmid,
             context.Service.ServiceId);
         return PanelActionResult.Done();
     }
@@ -267,7 +281,8 @@ public sealed class ProxmoxLifecycle
     /// <c>Succeeded</c> with no generated password, since the requested one is applied; <c>NotFound</c>; or a refusal.
     /// </returns>
     public async Task<ValueResult<VirtualServerRootPassword, PanelRefusalReason>> ResetRootPasswordAsync(
-        PanelChangePasswordContext context, CancellationToken ct)
+        PanelChangePasswordContext context,
+        CancellationToken ct)
     {
         if (!ProxmoxRootPasswords.IsAcceptable(context.NewPassword))
         {
@@ -297,8 +312,10 @@ public sealed class ProxmoxLifecycle
             await _power.EnsureRunningAsync(server.Vm.Node, server.Vm.Vmid, ct);
         }
 
-        _logger.LogInformation("Proxmox VE server {Vmid} of service {ServiceId} got a new root password.",
-            server.Vm.Vmid, context.Service.ServiceId);
+        _logger.LogInformation(
+            "Proxmox VE server {Vmid} of service {ServiceId} got a new root password.",
+            server.Vm.Vmid,
+            context.Service.ServiceId);
         return ValueResult<VirtualServerRootPassword, PanelRefusalReason>.Done(new VirtualServerRootPassword(null));
     }
 
@@ -321,7 +338,9 @@ public sealed class ProxmoxLifecycle
         }
 
         await DeleteAsync(server.Vm, ct);
-        _logger.LogInformation("Proxmox VE server {Vmid} of service {ServiceId} terminated.", server.Vm.Vmid,
+        _logger.LogInformation(
+            "Proxmox VE server {Vmid} of service {ServiceId} terminated.",
+            server.Vm.Vmid,
             context.Service.ServiceId);
         return PanelActionResult.Done();
     }
@@ -349,7 +368,12 @@ public sealed class ProxmoxLifecycle
 
         if (!server.IsReady)
         {
-            await FinishAsync(existing.Node, existing.Vmid, plan.Sizing, context.RootPassword, context.SshPublicKey,
+            await FinishAsync(
+                existing.Node,
+                existing.Vmid,
+                plan.Sizing,
+                context.RootPassword,
+                context.SshPublicKey,
                 ct);
         }
 
@@ -371,7 +395,12 @@ public sealed class ProxmoxLifecycle
     /// <param name="ct">Cancellation token.</param>
     /// <returns>A task that completes when the machine is complete and tagged.</returns>
     /// <exception cref="InvalidOperationException">The machine's configuration names no readable boot disk.</exception>
-    private async Task FinishAsync(string node, int vmid, ProxmoxSizing sizing, string password, string? sshPublicKey,
+    private async Task FinishAsync(
+        string node,
+        int vmid,
+        ProxmoxSizing sizing,
+        string password,
+        string? sshPublicKey,
         CancellationToken ct)
     {
         var config = await _waiter.WaitForUnlockAsync(node, vmid, ct);
@@ -405,8 +434,11 @@ public sealed class ProxmoxLifecycle
             await _power.EnsureStoppedAsync(server.Vm, ct);
         }
 
-        await _api.ChangeConfigAsync(server.Vm.Node, server.Vm.Vmid,
-            new ProxmoxConfigChange(sizing.Cores, sizing.MemoryMiB), ct);
+        await _api.ChangeConfigAsync(
+            server.Vm.Node,
+            server.Vm.Vmid,
+            new ProxmoxConfigChange(sizing.Cores, sizing.MemoryMiB),
+            ct);
         if (wasRunning)
         {
             await _power.EnsureRunningAsync(server.Vm.Node, server.Vm.Vmid, ct);

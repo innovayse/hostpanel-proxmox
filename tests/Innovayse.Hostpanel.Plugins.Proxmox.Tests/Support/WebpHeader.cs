@@ -19,7 +19,8 @@ internal static class WebpHeader
     /// </returns>
     public static (int Width, int Height)? ReadSize(byte[] bytes)
     {
-        if (bytes.Length < MinLength || Encoding.ASCII.GetString(bytes, 0, 4) != "RIFF"
+        if (bytes.Length < MinLength
+            || Encoding.ASCII.GetString(bytes, 0, 4) != "RIFF"
             || Encoding.ASCII.GetString(bytes, 8, 4) != "WEBP")
         {
             return null;
@@ -39,7 +40,8 @@ internal static class WebpHeader
 
         if (chunk == "VP8X")
         {
-            return ((bytes[24] | (bytes[25] << 8) | (bytes[26] << 16)) + 1,
+            return (
+                (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16)) + 1,
                 (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16)) + 1);
         }
 

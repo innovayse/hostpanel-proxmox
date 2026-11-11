@@ -43,7 +43,8 @@ internal sealed record ProxmoxObjectWire(IReadOnlyDictionary<string, string> Fie
 
         // A figure such as 2.0 is a whole number written with a fraction; one such as 2.5 is not.
         if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
-            && number == Math.Floor(number) && Math.Abs(number) < long.MaxValue)
+            && number == Math.Floor(number)
+            && Math.Abs(number) < long.MaxValue)
         {
             return (long)number;
         }
@@ -68,8 +69,12 @@ internal sealed record ProxmoxObjectWire(IReadOnlyDictionary<string, string> Fie
     public double? Number(string name)
     {
         var text = Text(name);
-        return text is not null
-            && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? number : null;
+        if (text is null || !double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
+        {
+            return null;
+        }
+
+        return number;
     }
 
     /// <summary>Reads a member as a switch: Proxmox VE writes <c>1</c> or <c>true</c> for on.</summary>

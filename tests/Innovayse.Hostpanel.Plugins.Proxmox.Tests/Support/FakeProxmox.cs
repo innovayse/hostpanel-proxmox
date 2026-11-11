@@ -91,8 +91,16 @@ internal sealed class FakeProxmox : HttpMessageHandler
     /// <returns>The template.</returns>
     public FakeMachine AddTemplate(int vmid, string name, int diskGiB = 10, string node = DefaultNode)
     {
-        var template = new FakeMachine { Vmid = vmid, Name = name, Template = true, DiskGiB = diskGiB, Node = node,
-            Cores = 1, MemoryMiB = 512 };
+        var template = new FakeMachine
+        {
+            Vmid = vmid,
+            Name = name,
+            Template = true,
+            DiskGiB = diskGiB,
+            Node = node,
+            Cores = 1,
+            MemoryMiB = 512,
+        };
         _machines.Add(template);
         return template;
     }
@@ -107,7 +115,11 @@ internal sealed class FakeProxmox : HttpMessageHandler
     /// <param name="running">Whether it runs.</param>
     /// <param name="tags">The tag text.</param>
     /// <returns>The machine.</returns>
-    public FakeMachine AddServer(int vmid, string name, int serviceId, bool running = true,
+    public FakeMachine AddServer(
+        int vmid,
+        string name,
+        int serviceId,
+        bool running = true,
         string? tags = ProxmoxMarkers.ManagedTag)
     {
         var machine = new FakeMachine
@@ -131,8 +143,13 @@ internal sealed class FakeProxmox : HttpMessageHandler
     /// <returns>The machine.</returns>
     public FakeMachine AddStranger(int vmid, string name)
     {
-        var machine = new FakeMachine { Vmid = vmid, Name = name, Description = "someone else's machine",
-            Running = true };
+        var machine = new FakeMachine
+        {
+            Vmid = vmid,
+            Name = name,
+            Description = "someone else's machine",
+            Running = true,
+        };
         _machines.Add(machine);
         return machine;
     }
@@ -151,12 +168,13 @@ internal sealed class FakeProxmox : HttpMessageHandler
     /// <returns>The number of such requests.</returns>
     public int Count(HttpMethod method, string suffix)
     {
-        return Requests.Count(request => request.Method == method
-            && request.Path.EndsWith(suffix, StringComparison.Ordinal));
+        return Requests.Count(
+            request => request.Method == method && request.Path.EndsWith(suffix, StringComparison.Ordinal));
     }
 
     /// <inheritdoc/>
-    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
+    protected override async Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -200,9 +218,15 @@ internal sealed class FakeProxmox : HttpMessageHandler
         }
 
         var form = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(ct);
-        var authorization = request.Headers.TryGetValues("Authorization", out var values) ? string.Join(",", values)
+        var authorization = request.Headers.TryGetValues("Authorization", out var values)
+            ? string.Join(",", values)
             : string.Empty;
-        return new RecordedRequest(request.Method, path, address.AbsoluteUri, Decode(address.Query), Decode(form),
+        return new RecordedRequest(
+            request.Method,
+            path,
+            address.AbsoluteUri,
+            Decode(address.Query),
+            Decode(form),
             authorization);
     }
 
@@ -215,8 +239,9 @@ internal sealed class FakeProxmox : HttpMessageHandler
         foreach (var pair in text.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
         {
             var parts = pair.Split('=', 2);
-            result[Uri.UnescapeDataString(parts[0].Replace('+', ' '))] = parts.Length == 2
-                ? Uri.UnescapeDataString(parts[1].Replace('+', ' ')) : string.Empty;
+            var name = Uri.UnescapeDataString(parts[0].Replace('+', ' '));
+            var value = parts.Length == 2 ? Uri.UnescapeDataString(parts[1].Replace('+', ' ')) : string.Empty;
+            result[name] = value;
         }
 
         return result;
@@ -245,7 +270,8 @@ internal sealed class FakeProxmox : HttpMessageHandler
     /// <returns>The response.</returns>
     private static HttpResponseMessage Failure()
     {
-        return Reply(HttpStatusCode.InternalServerError,
+        return Reply(
+            HttpStatusCode.InternalServerError,
             "{\"data\":null,\"message\":\"a sentence the plugin must not repeat\"}");
     }
 
@@ -311,9 +337,8 @@ internal sealed class FakeProxmox : HttpMessageHandler
             ["resize"] when method == HttpMethod.Put => Resize(machine, request.Form),
             ["status", "current"] when method == HttpMethod.Get => Data(Status(machine)),
             ["clone"] when method == HttpMethod.Post => Clone(machine, request.Form),
-            ["status", "start"] when method == HttpMethod.Post => PowerChange(machine, wantRunning: true, "qmstart"),
-            ["status", "shutdown"] when method == HttpMethod.Post
-                => PowerChange(machine, wantRunning: false, "qmshutdown"),
+            ["status", "start"] when method == HttpMethod.Post => PowerChange(machine, true, "qmstart"),
+            ["status", "shutdown"] when method == HttpMethod.Post => PowerChange(machine, false, "qmshutdown"),
             ["status", "reboot"] when method == HttpMethod.Post => Reboot(machine),
             _ => Reply(HttpStatusCode.NotFound, "{}"),
         };
@@ -337,8 +362,15 @@ internal sealed class FakeProxmox : HttpMessageHandler
             ["maxmem"] = machine.MemoryMiB * ProxmoxSizes.BytesPerMiB,
             ["maxdisk"] = machine.DiskGiB * ProxmoxSizes.BytesPerGiB,
         }).ToList();
-        items.Add(new Dictionary<string, object?> { ["id"] = "lxc/900", ["type"] = "lxc", ["vmid"] = 900,
-            ["node"] = DefaultNode, ["name"] = "a-container", ["status"] = "running" });
+        items.Add(new Dictionary<string, object?>
+        {
+            ["id"] = "lxc/900",
+            ["type"] = "lxc",
+            ["vmid"] = 900,
+            ["node"] = DefaultNode,
+            ["name"] = "a-container",
+            ["status"] = "running",
+        });
         return items;
     }
 
@@ -370,14 +402,14 @@ internal sealed class FakeProxmox : HttpMessageHandler
     /// <returns>The configuration members.</returns>
     private static Dictionary<string, object?> Configuration(FakeMachine machine)
     {
+        var vmid = machine.Vmid.ToString(CultureInfo.InvariantCulture);
+        var gib = machine.DiskGiB.ToString(CultureInfo.InvariantCulture);
         var configuration = new Dictionary<string, object?>
         {
             ["cores"] = machine.Cores,
             ["memory"] = machine.MemoryMiB,
             ["boot"] = "order=" + machine.BootKey + ";net0",
-            [machine.BootKey] = "local-lvm:vm-" + machine.Vmid.ToString(
-                CultureInfo.InvariantCulture) + "-disk-0,size=" + machine.DiskGiB.ToString(
-                    CultureInfo.InvariantCulture) + "G",
+            [machine.BootKey] = "local-lvm:vm-" + vmid + "-disk-0,size=" + gib + "G",
             ["ide2"] = "none,media=cdrom",
         };
         if (machine.Name is not null)
@@ -439,9 +471,10 @@ internal sealed class FakeProxmox : HttpMessageHandler
     /// </returns>
     private HttpResponseMessage Clone(FakeMachine template, IReadOnlyDictionary<string, string> form)
     {
+        var newIdText = form.GetValueOrDefault("newid");
         if (!template.Template
-            || !int.TryParse(form.GetValueOrDefault("newid"), NumberStyles.None, CultureInfo.InvariantCulture,
-                out var newId) || Find(newId) is not null)
+            || !int.TryParse(newIdText, NumberStyles.None, CultureInfo.InvariantCulture, out var newId)
+            || Find(newId) is not null)
         {
             return Failure();
         }
@@ -512,9 +545,10 @@ internal sealed class FakeProxmox : HttpMessageHandler
     private static HttpResponseMessage Resize(FakeMachine machine, IReadOnlyDictionary<string, string> form)
     {
         var size = form.GetValueOrDefault("size") ?? string.Empty;
-        if (form.GetValueOrDefault("disk") != machine.BootKey || !size.EndsWith('G')
+        if (form.GetValueOrDefault("disk") != machine.BootKey
+            || !size.EndsWith('G')
             || !int.TryParse(size[..^1], NumberStyles.None, CultureInfo.InvariantCulture, out var gib)
-                || gib < machine.DiskGiB)
+            || gib < machine.DiskGiB)
         {
             return Failure();
         }
@@ -544,7 +578,9 @@ internal sealed class FakeProxmox : HttpMessageHandler
     /// <returns>The answer with the task id.</returns>
     private HttpResponseMessage Reboot(FakeMachine machine)
     {
-        return machine.Lock is not null || !machine.Running ? Failure()
+        return machine.Lock is not null
+            || !machine.Running
+            ? Failure()
             : StartTask(machine.Node, "qmreboot", machine.Vmid);
     }
 
@@ -591,8 +627,8 @@ internal sealed class FakeProxmox : HttpMessageHandler
             return Data(new Dictionary<string, object?> { ["status"] = "running" });
         }
 
-        return Data(new Dictionary<string, object?> { ["status"] = "stopped", ["exitstatus"] = FailTasks ? FailedExit
-            : "OK" });
+        return Data(
+            new Dictionary<string, object?> { ["status"] = "stopped", ["exitstatus"] = FailTasks ? FailedExit : "OK" });
     }
 
     /// <summary>The state of one task.</summary>

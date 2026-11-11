@@ -39,9 +39,9 @@ public sealed class ProxmoxBootDiskTests
     {
         Assert.Null(ProxmoxBootDisk.Find(new Dictionary<string, string>()));
         Assert.Null(ProxmoxBootDisk.Find(new Dictionary<string, string> { ["scsi0"] = "x:y,size=8G" }));
-        Assert.Null(ProxmoxBootDisk.Find(new Dictionary<string, string> { ["boot"] = "order=scsi0",
-            ["scsi0"] = "x:y" }));
-        Assert.Null(ProxmoxBootDisk.Find(new Dictionary<string, string> { ["boot"] = "order=scsi",
-            ["scsi"] = "x:y,size=8G" }));
+        Assert.Null(
+            ProxmoxBootDisk.Find(new Dictionary<string, string> { ["boot"] = "order=scsi0", ["scsi0"] = "x:y" }));
+        Assert.Null(
+            ProxmoxBootDisk.Find(new Dictionary<string, string> { ["boot"] = "order=scsi", ["scsi"] = "x:y,size=8G" }));
     }
 }

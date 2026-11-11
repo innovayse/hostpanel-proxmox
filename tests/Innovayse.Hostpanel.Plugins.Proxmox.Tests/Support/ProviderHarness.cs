@@ -73,7 +73,15 @@ internal sealed class ProviderHarness
     /// <returns>The server connection.</returns>
     public static PanelServerConnection Server()
     {
-        return new PanelServerConnection(7, "pve-test", "pve.example.test", null, null, true, TokenId, null,
+        return new PanelServerConnection(
+            7,
+            "pve-test",
+            "pve.example.test",
+            null,
+            null,
+            true,
+            TokenId,
+            null,
             TokenSecret);
     }
 
@@ -99,8 +107,11 @@ internal sealed class ProviderHarness
     /// <param name="imageId">The id of the template.</param>
     /// <param name="sshPublicKey">The public key to authorize, or <see langword="null"/> for none.</param>
     /// <returns>The create context, for a service that has no reference yet.</returns>
-    public static VirtualServerCreateContext Create(string name = "web-01", string plan = "starter",
-        string imageId = "9000", string? sshPublicKey = null)
+    public static VirtualServerCreateContext Create(
+        string name = "web-01",
+        string plan = "starter",
+        string imageId = "9000",
+        string? sshPublicKey = null)
     {
         return new VirtualServerCreateContext(
             Server(),

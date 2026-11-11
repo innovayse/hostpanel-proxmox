@@ -18,7 +18,8 @@ public sealed class ProxmoxLifecycleTests
     {
         Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId);
 
-        var result = await Harness.Provider.TerminateServerAsync(ProviderHarness.Terminate(100),
+        var result = await Harness.Provider.TerminateServerAsync(
+            ProviderHarness.Terminate(100),
             CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
@@ -34,7 +35,8 @@ public sealed class ProxmoxLifecycleTests
     {
         Harness.Cluster.AddServer(100, "web-01", 99);
 
-        var result = await Harness.Provider.TerminateServerAsync(ProviderHarness.Terminate(100),
+        var result = await Harness.Provider.TerminateServerAsync(
+            ProviderHarness.Terminate(100),
             CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.AlreadyApplied, result.Outcome);
@@ -62,7 +64,8 @@ public sealed class ProxmoxLifecycleTests
     {
         var machine = Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId);
 
-        var result = await Harness.Provider.ChangePlanAsync(ProviderHarness.ChangePlan(100, "business"),
+        var result = await Harness.Provider.ChangePlanAsync(
+            ProviderHarness.ChangePlan(100, "business"),
             CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
@@ -83,9 +86,11 @@ public sealed class ProxmoxLifecycleTests
         machine.DiskGiB = 100;
         machine.Cores = 4;
 
-        var first = await Harness.Provider.ChangePlanAsync(ProviderHarness.ChangePlan(100, "starter"),
+        var first = await Harness.Provider.ChangePlanAsync(
+            ProviderHarness.ChangePlan(100, "starter"),
             CancellationToken.None);
-        var second = await Harness.Provider.ChangePlanAsync(ProviderHarness.ChangePlan(100, "starter"),
+        var second = await Harness.Provider.ChangePlanAsync(
+            ProviderHarness.ChangePlan(100, "starter"),
             CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
@@ -98,12 +103,18 @@ public sealed class ProxmoxLifecycleTests
     [Fact]
     public async Task ChangePlan_UnknownPlanAndSuspendedServer_AreRefused()
     {
-        Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId, running: false,
+        Harness.Cluster.AddServer(
+            100,
+            "web-01",
+            ProviderHarness.ServiceId,
+            running: false,
             tags: "hostpanel;hostpanel-suspended");
 
-        var unknown = await Harness.Provider.ChangePlanAsync(ProviderHarness.ChangePlan(100, "gold"),
+        var unknown = await Harness.Provider.ChangePlanAsync(
+            ProviderHarness.ChangePlan(100, "gold"),
             CancellationToken.None);
-        var suspended = await Harness.Provider.ChangePlanAsync(ProviderHarness.ChangePlan(100, "business"),
+        var suspended = await Harness.Provider.ChangePlanAsync(
+            ProviderHarness.ChangePlan(100, "business"),
             CancellationToken.None);
 
         Assert.Equal(PanelRefusalReason.PackageUnknown, unknown.Reason);
@@ -119,8 +130,9 @@ public sealed class ProxmoxLifecycleTests
     {
         var machine = Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId);
 
-        var result = await Harness.Provider.ResetRootPasswordAsync(new PanelChangePasswordContext(
-            ProviderHarness.Server(), ProviderHarness.Service(100), "New-pass-5521"), CancellationToken.None);
+        var result = await Harness.Provider.ResetRootPasswordAsync(
+            new PanelChangePasswordContext(ProviderHarness.Server(), ProviderHarness.Service(100), "New-pass-5521"),
+            CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
         Assert.Null(result.Value?.GeneratedPassword);
@@ -135,8 +147,9 @@ public sealed class ProxmoxLifecycleTests
     {
         Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId);
 
-        var result = await Harness.Provider.ResetRootPasswordAsync(new PanelChangePasswordContext(
-            ProviderHarness.Server(), ProviderHarness.Service(100), "a\nb"), CancellationToken.None);
+        var result = await Harness.Provider.ResetRootPasswordAsync(
+            new PanelChangePasswordContext(ProviderHarness.Server(), ProviderHarness.Service(100), "a\nb"),
+            CancellationToken.None);
 
         Assert.Equal(PanelRefusalReason.PasswordRejected, result.Reason);
         Assert.Empty(Harness.Cluster.Changes);
@@ -154,7 +167,8 @@ public sealed class ProxmoxLifecycleTests
         old.MemoryMiB = 2048;
         old.DiskGiB = 40;
 
-        var result = await Harness.Provider.RebuildServerAsync(ProviderHarness.Rebuild(100, "9001"),
+        var result = await Harness.Provider.RebuildServerAsync(
+            ProviderHarness.Rebuild(100, "9001"),
             CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
@@ -179,11 +193,16 @@ public sealed class ProxmoxLifecycleTests
         Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId);
         Harness.Cluster.AddServer(101, "web-02", 42, running: false, tags: "hostpanel;hostpanel-suspended");
 
-        var unknown = await Harness.Provider.RebuildServerAsync(ProviderHarness.Rebuild(100, "9999"),
+        var unknown = await Harness.Provider.RebuildServerAsync(
+            ProviderHarness.Rebuild(100, "9999"),
             CancellationToken.None);
-        var suspended = await Harness.Provider.RebuildServerAsync(new VirtualServerRebuildContext(
-            ProviderHarness.Server(), new PanelService(42, "101"), "9000", ProviderHarness.RootPassword),
-                CancellationToken.None);
+        var suspended = await Harness.Provider.RebuildServerAsync(
+            new VirtualServerRebuildContext(
+                ProviderHarness.Server(),
+                new PanelService(42, "101"),
+                "9000",
+                ProviderHarness.RootPassword),
+            CancellationToken.None);
 
         Assert.Equal(PanelRefusalReason.ImageUnknown, unknown.Reason);
         Assert.Equal(PanelRefusalReason.AccessDenied, suspended.Reason);

@@ -22,8 +22,14 @@ public sealed class ReleaseMetadataTests
     private const int MaxNotesLength = 10000;
 
     /// <summary>The permission names a manifest may declare.</summary>
-    private static readonly string[] KnownPermissions = ["process", "rawSockets", "reflectionEmit", "nativeInterop",
-        "fileSystem"];
+    private static readonly string[] KnownPermissions =
+    [
+        "process",
+        "rawSockets",
+        "reflectionEmit",
+        "nativeInterop",
+        "fileSystem",
+    ];
 
     /// <summary>A strict <c>major.minor.patch</c> version, the only form the host range accepts.</summary>
     private static readonly Regex StrictVersion = new(@"^\d+\.\d+\.\d+$", RegexOptions.CultureInvariant);
@@ -55,7 +61,8 @@ public sealed class ReleaseMetadataTests
     {
         using var manifest = RepositoryFiles.ReadManifest();
         var licence = File.ReadAllText(Path.Combine(RepositoryFiles.Root(), "LICENSE"));
-        var expected = licence.Contains("GNU AFFERO GENERAL PUBLIC LICENSE", StringComparison.Ordinal) ? "AGPL-3.0"
+        var expected = licence.Contains("GNU AFFERO GENERAL PUBLIC LICENSE", StringComparison.Ordinal)
+            ? "AGPL-3.0"
             : "Proprietary";
 
         Assert.Equal(expected, Text(manifest, "license"));
@@ -77,7 +84,8 @@ public sealed class ReleaseMetadataTests
         if (maximum is not null)
         {
             Assert.Matches(StrictVersion, maximum);
-            Assert.True(Version.Parse(maximum) >= Version.Parse(minimum!),
+            Assert.True(
+                Version.Parse(maximum) >= Version.Parse(minimum!),
                 "maxHostVersion must not be below minHostVersion.");
         }
     }
@@ -90,7 +98,8 @@ public sealed class ReleaseMetadataTests
     {
         using var manifest = RepositoryFiles.ReadManifest();
 
-        Assert.True(manifest.RootElement.TryGetProperty("permissions", out var permissions),
+        Assert.True(
+            manifest.RootElement.TryGetProperty("permissions", out var permissions),
             "The manifest must state its permissions, even when it needs none.");
         Assert.Equal(JsonValueKind.Array, permissions.ValueKind);
         foreach (var permission in permissions.EnumerateArray())
@@ -138,7 +147,8 @@ public sealed class ReleaseMetadataTests
         var start = Array.FindIndex(lines, line => line.StartsWith(heading, StringComparison.Ordinal));
         Assert.True(start >= 0, "CHANGELOG.md has no section '" + heading + "'.");
 
-        var notes = string.Join('\n',
+        var notes = string.Join(
+            '\n',
             lines.Skip(start + 1).TakeWhile(line => !line.StartsWith("## ", StringComparison.Ordinal))).Trim();
 
         Assert.InRange(notes.Length, MinNotesLength, MaxNotesLength);

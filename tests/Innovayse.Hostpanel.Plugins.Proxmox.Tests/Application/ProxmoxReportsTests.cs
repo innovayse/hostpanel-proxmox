@@ -54,15 +54,16 @@ public sealed class ProxmoxReportsTests
     {
         var harness = new ProviderHarness("starter, 1, 1024");
 
-        await Assert.ThrowsAsync<FormatException>(()
-            => harness.Provider.ListPlansAsync(Catalogue, CancellationToken.None));
+        await Assert.ThrowsAsync<FormatException>(
+            () => harness.Provider.ListPlansAsync(Catalogue, CancellationToken.None));
     }
 
     /// <summary>The console is not offered, and no call is made to the cluster.</summary>
     [Fact]
     public async Task CreateConsoleSession_IsNotSupported()
     {
-        var result = await Harness.Provider.CreateConsoleSessionAsync(ProviderHarness.Account(100),
+        var result = await Harness.Provider.CreateConsoleSessionAsync(
+            ProviderHarness.Account(100),
             CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.NotSupported, result.Outcome);
@@ -96,14 +97,20 @@ public sealed class ProxmoxReportsTests
     [Fact]
     public async Task Usage_SuspendedAndLockedServers_ReportTheirState()
     {
-        Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId, running: false,
+        Harness.Cluster.AddServer(
+            100,
+            "web-01",
+            ProviderHarness.ServiceId,
+            running: false,
             tags: "hostpanel;hostpanel-suspended");
         Harness.Cluster.AddServer(101, "web-02", 42).Lock = "clone";
         Harness.Cluster.Find(101)!.LockReadsLeft = 100;
 
-        var suspended = await Harness.Provider.GetServerUsageAsync(ProviderHarness.Account(100),
+        var suspended = await Harness.Provider.GetServerUsageAsync(
+            ProviderHarness.Account(100),
             CancellationToken.None);
-        var locked = await Harness.Provider.GetServerUsageAsync(new(ProviderHarness.Server(), new(42, "101")),
+        var locked = await Harness.Provider.GetServerUsageAsync(
+            new(ProviderHarness.Server(), new(42, "101")),
             CancellationToken.None);
 
         Assert.Equal(VirtualServerPowerState.Suspended, suspended.Value?.State);
@@ -120,7 +127,8 @@ public sealed class ProxmoxReportsTests
         Harness.Cluster.AddServer(100, "web-01", 1);
         Harness.Cluster.AddServer(101, "web-02", 2, running: false, tags: "hostpanel;hostpanel-suspended").Cores = 3;
 
-        var page = await Harness.Provider.ListServersAsync(new PanelListAccountsContext(ProviderHarness.Server(), null),
+        var page = await Harness.Provider.ListServersAsync(
+            new PanelListAccountsContext(ProviderHarness.Server(), null),
             CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, page.Outcome);
@@ -138,7 +146,8 @@ public sealed class ProxmoxReportsTests
     [Fact]
     public async Task ListServers_BadCursor_IsRefused()
     {
-        var page = await Harness.Provider.ListServersAsync(new PanelListAccountsContext(ProviderHarness.Server(), "x"),
+        var page = await Harness.Provider.ListServersAsync(
+            new PanelListAccountsContext(ProviderHarness.Server(), "x"),
             CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Refused, page.Outcome);
@@ -150,8 +159,9 @@ public sealed class ProxmoxReportsTests
     {
         Harness.Cluster.AddServer(100, "web-01", 1);
 
-        var result = await Harness.Provider.TestServerConnectionAsync(new PanelTestConnectionContext(
-            ProviderHarness.Server()), CancellationToken.None);
+        var result = await Harness.Provider.TestServerConnectionAsync(
+            new PanelTestConnectionContext(ProviderHarness.Server()),
+            CancellationToken.None);
 
         Assert.Equal(PanelConnectionOutcome.Connected, result.Outcome);
         Assert.Equal("8.2.4", result.Version);
@@ -164,7 +174,8 @@ public sealed class ProxmoxReportsTests
     {
         var server = ProviderHarness.Server() with { ApiToken = null };
 
-        var result = await Harness.Provider.TestServerConnectionAsync(new PanelTestConnectionContext(server),
+        var result = await Harness.Provider.TestServerConnectionAsync(
+            new PanelTestConnectionContext(server),
             CancellationToken.None);
 
         Assert.Equal(PanelConnectionOutcome.NotConfigured, result.Outcome);
@@ -177,8 +188,9 @@ public sealed class ProxmoxReportsTests
     {
         Harness.Cluster.ForcedBody = "<html>login</html>";
 
-        var result = await Harness.Provider.TestServerConnectionAsync(new PanelTestConnectionContext(
-            ProviderHarness.Server()), CancellationToken.None);
+        var result = await Harness.Provider.TestServerConnectionAsync(
+            new PanelTestConnectionContext(ProviderHarness.Server()),
+            CancellationToken.None);
 
         Assert.Equal(PanelConnectionOutcome.Unreachable, result.Outcome);
     }

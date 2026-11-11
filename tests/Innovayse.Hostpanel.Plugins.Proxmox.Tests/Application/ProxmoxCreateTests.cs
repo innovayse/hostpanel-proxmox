@@ -110,8 +110,8 @@ public sealed class ProxmoxCreateTests
     {
         Harness.Cluster.LockReads = 2;
         Harness.Cluster.LoseAnswerWhen = request => request.Path.EndsWith("/clone", StringComparison.Ordinal);
-        await Assert.ThrowsAsync<HttpRequestException>(()
-            => Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None));
+        await Assert.ThrowsAsync<HttpRequestException>(
+            () => Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None));
         Harness.Cluster.LoseAnswerWhen = null;
 
         var retry = await Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None);
@@ -129,8 +129,8 @@ public sealed class ProxmoxCreateTests
     {
         Harness.Cluster.LockReads = 1000;
 
-        await Assert.ThrowsAsync<TimeoutException>(()
-            => Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None));
+        await Assert.ThrowsAsync<TimeoutException>(
+            () => Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None));
 
         Assert.Single(Harness.Cluster.Changes);
     }
@@ -177,10 +177,14 @@ public sealed class ProxmoxCreateTests
     [InlineData("web-01", "gold", "9000", PanelRefusalReason.PackageUnknown)]
     [InlineData("web-01", "starter", "abc", PanelRefusalReason.ImageUnknown)]
     [InlineData("web-01", "starter", "5", PanelRefusalReason.ImageUnknown)]
-    public async Task Create_LocalRefusals_NeverCallTheCluster(string name, string plan, string image,
+    public async Task Create_LocalRefusals_NeverCallTheCluster(
+        string name,
+        string plan,
+        string image,
         PanelRefusalReason reason)
     {
-        var result = await Harness.Provider.CreateServerAsync(ProviderHarness.Create(name, plan, image),
+        var result = await Harness.Provider.CreateServerAsync(
+            ProviderHarness.Create(name, plan, image),
             CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
@@ -192,7 +196,8 @@ public sealed class ProxmoxCreateTests
     [Fact]
     public async Task Create_NameLongerThan63_IsRefused()
     {
-        var result = await Harness.Provider.CreateServerAsync(ProviderHarness.Create(new string('a', 64)),
+        var result = await Harness.Provider.CreateServerAsync(
+            ProviderHarness.Create(new string('a', 64)),
             CancellationToken.None);
 
         Assert.Equal(PanelRefusalReason.NameInvalid, result.Reason);
@@ -222,7 +227,8 @@ public sealed class ProxmoxCreateTests
     {
         Harness.Cluster.AddServer(300, "other", 7);
 
-        var result = await Harness.Provider.CreateServerAsync(ProviderHarness.Create(imageId: image),
+        var result = await Harness.Provider.CreateServerAsync(
+            ProviderHarness.Create(imageId: image),
             CancellationToken.None);
 
         Assert.Equal(PanelRefusalReason.ImageUnknown, result.Reason);
@@ -238,8 +244,8 @@ public sealed class ProxmoxCreateTests
     {
         Harness.Cluster.FailTasks = true;
 
-        var exception = await Assert.ThrowsAsync<ProxmoxTaskFailedException>(()
-            => Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None));
+        var exception = await Assert.ThrowsAsync<ProxmoxTaskFailedException>(
+            () => Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None));
 
         Assert.DoesNotContain("secret-looking-name", exception.Message, StringComparison.Ordinal);
     }
@@ -250,8 +256,8 @@ public sealed class ProxmoxCreateTests
     {
         Harness.Cluster.TasksNeverEnd = true;
 
-        await Assert.ThrowsAsync<TimeoutException>(()
-            => Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None));
+        await Assert.ThrowsAsync<TimeoutException>(
+            () => Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None));
 
         Assert.InRange(Harness.Time.Waited.TotalSeconds, 10, 11);
     }

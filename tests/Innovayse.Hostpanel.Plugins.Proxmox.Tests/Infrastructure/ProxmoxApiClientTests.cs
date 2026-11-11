@@ -22,8 +22,9 @@ public sealed class ProxmoxApiClientTests
     private static ProxmoxApiClient ClientOver(HttpMessageHandler handler)
     {
         var endpoint = ProxmoxEndpoint.TryCreate(ProviderHarness.Server());
-        return new ProxmoxApiClient(new HttpClient(handler, disposeHandler: false), endpoint
-            ?? throw new InvalidOperationException("The sample server is usable."));
+        return new ProxmoxApiClient(
+            new HttpClient(handler, disposeHandler: false),
+            endpoint ?? throw new InvalidOperationException("The sample server is usable."));
     }
 
     /// <summary>Containers are left out of the machine list, templates are marked, and the figures are read.</summary>
@@ -49,7 +50,12 @@ public sealed class ProxmoxApiClientTests
     {
         Cluster.AddTemplate(9000, "debian-12");
 
-        var task = await ClientOver(Cluster).CloneAsync("pve1", 9000, new ProxmoxCloneOrder(100, "web-01", "Managed"),
+        var client = ClientOver(Cluster);
+
+        var task = await client.CloneAsync(
+            "pve1",
+            9000,
+            new ProxmoxCloneOrder(100, "web-01", "Managed"),
             CancellationToken.None);
 
         var request = Cluster.Requests.Single();
@@ -101,9 +107,10 @@ public sealed class ProxmoxApiClientTests
     [Fact]
     public async Task GetTaskState_UnknownStatus_Throws()
     {
-        await Assert.ThrowsAsync<ProxmoxApiException>(()
-            => ClientOver(new StubHandler("{\"data\":{\"status\":\"weird\"}}")).GetTaskStateAsync(SampleTask,
-                CancellationToken.None));
+        var client = ClientOver(new StubHandler("{\"data\":{\"status\":\"weird\"}}"));
+
+        await Assert.ThrowsAsync<ProxmoxApiException>(
+            () => client.GetTaskStateAsync(SampleTask, CancellationToken.None));
     }
 
     /// <summary>The path of a task escapes the task id once, so its colons and signs cannot change the path.</summary>
@@ -121,7 +128,7 @@ public sealed class ProxmoxApiClientTests
     [Fact]
     public async Task Start_AnswerWithoutTaskId_Throws()
     {
-        await Assert.ThrowsAsync<ProxmoxApiException>(()
-            => ClientOver(new StubHandler("{\"data\":null}")).StartAsync("pve1", 100, CancellationToken.None));
+        await Assert.ThrowsAsync<ProxmoxApiException>(
+            () => ClientOver(new StubHandler("{\"data\":null}")).StartAsync("pve1", 100, CancellationToken.None));
     }
 }

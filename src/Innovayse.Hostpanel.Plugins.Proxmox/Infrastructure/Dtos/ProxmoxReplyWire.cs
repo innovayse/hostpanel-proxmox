@@ -12,5 +12,7 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure.Dtos;
 /// The objects of the data when it is a list, such as the resource list; empty otherwise. Entries that are not objects
 /// are left out.
 /// </param>
-internal sealed record ProxmoxReplyWire(string? Value, ProxmoxObjectWire? Object,
+internal sealed record ProxmoxReplyWire(
+    string? Value,
+    ProxmoxObjectWire? Object,
     IReadOnlyList<ProxmoxObjectWire> Items);

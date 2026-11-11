@@ -38,9 +38,11 @@ public sealed class ProxmoxFailureTests
         var noToken = ProviderHarness.Server() with { ApiToken = null };
         var badId = ProviderHarness.Server() with { Username = "root@pam" };
 
-        var first = await Harness.Provider.StartServerAsync(new(noToken, ProviderHarness.Service(100)),
+        var first = await Harness.Provider.StartServerAsync(
+            new(noToken, ProviderHarness.Service(100)),
             CancellationToken.None);
-        var second = await Harness.Provider.StartServerAsync(new(badId, ProviderHarness.Service(100)),
+        var second = await Harness.Provider.StartServerAsync(
+            new(badId, ProviderHarness.Service(100)),
             CancellationToken.None);
 
         Assert.Equal(PanelRefusalReason.AccessDenied, first.Reason);
@@ -58,8 +60,8 @@ public sealed class ProxmoxFailureTests
     {
         Harness.Cluster.ForcedStatus = status;
 
-        var exception = await Assert.ThrowsAsync<ProxmoxApiException>(()
-            => Harness.Provider.StopServerAsync(ProviderHarness.Account(100), CancellationToken.None));
+        var exception = await Assert.ThrowsAsync<ProxmoxApiException>(
+            () => Harness.Provider.StopServerAsync(ProviderHarness.Account(100), CancellationToken.None));
 
         Assert.DoesNotContain("sentence", exception.Message, StringComparison.Ordinal);
     }
@@ -70,8 +72,8 @@ public sealed class ProxmoxFailureTests
     {
         Harness.Cluster.Unreachable = true;
 
-        await Assert.ThrowsAsync<HttpRequestException>(()
-            => Harness.Provider.TerminateServerAsync(ProviderHarness.Terminate(100), CancellationToken.None));
+        await Assert.ThrowsAsync<HttpRequestException>(
+            () => Harness.Provider.TerminateServerAsync(ProviderHarness.Terminate(100), CancellationToken.None));
     }
 
     /// <summary>
@@ -86,8 +88,8 @@ public sealed class ProxmoxFailureTests
     {
         Harness.Cluster.ForcedBody = body;
 
-        var exception = await Assert.ThrowsAsync<ProxmoxApiException>(()
-            => Harness.Provider.StartServerAsync(ProviderHarness.Account(100), CancellationToken.None));
+        var exception = await Assert.ThrowsAsync<ProxmoxApiException>(
+            () => Harness.Provider.StartServerAsync(ProviderHarness.Account(100), CancellationToken.None));
 
         Assert.DoesNotContain("secret page", exception.Message, StringComparison.Ordinal);
     }
@@ -98,8 +100,8 @@ public sealed class ProxmoxFailureTests
     {
         Harness.Cluster.ForcedBody = "{\"data\":[{\"type\":\"qemu\",\"node\":\"pve1\"}]}";
 
-        await Assert.ThrowsAsync<ProxmoxApiException>(()
-            => Harness.Provider.ListImagesAsync(new(ProviderHarness.Server()), CancellationToken.None));
+        await Assert.ThrowsAsync<ProxmoxApiException>(
+            () => Harness.Provider.ListImagesAsync(new(ProviderHarness.Server()), CancellationToken.None));
     }
 
     /// <summary>A cancelled call throws the cancellation and is not turned into an outcome.</summary>
@@ -109,7 +111,7 @@ public sealed class ProxmoxFailureTests
         using var source = new CancellationTokenSource();
         await source.CancelAsync();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(()
-            => Harness.Provider.StartServerAsync(ProviderHarness.Account(100), source.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => Harness.Provider.StartServerAsync(ProviderHarness.Account(100), source.Token));
     }
 }

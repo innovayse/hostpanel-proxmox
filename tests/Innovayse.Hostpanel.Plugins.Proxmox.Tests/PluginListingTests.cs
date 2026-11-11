@@ -98,8 +98,10 @@ public sealed partial class PluginListingTests
             Assert.InRange(size.Value.Height, 1, MaxSidePixels);
             Assert.Equal(ExpectedWidth, size.Value.Width);
             Assert.Equal(ExpectedHeight, size.Value.Height);
-            Assert.True(File.Exists(Path.Combine(RepositoryFiles.Root(), "design",
-                Path.GetFileNameWithoutExtension(file) + ".svg")), file + " needs its SVG source");
+            Assert.True(
+                File.Exists(
+                    Path.Combine(RepositoryFiles.Root(), "design", Path.GetFileNameWithoutExtension(file) + ".svg")),
+                file + " needs its SVG source");
         }
     }
 
@@ -122,7 +124,11 @@ public sealed partial class PluginListingTests
     public void Icon_ExistsAsATitledSvg()
     {
         var path = Path.Combine(
-            RepositoryFiles.Root(), "src", "Innovayse.Hostpanel.Plugins.Proxmox", "assets", "icon.svg");
+            RepositoryFiles.Root(),
+            "src",
+            "Innovayse.Hostpanel.Plugins.Proxmox",
+            "assets",
+            "icon.svg");
 
         Assert.True(File.Exists(path));
         var text = File.ReadAllText(path);

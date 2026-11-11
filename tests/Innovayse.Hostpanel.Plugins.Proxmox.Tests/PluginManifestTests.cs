@@ -55,7 +55,8 @@ public sealed class PluginManifestTests
     {
         var manifest = Load();
 
-        Assert.Equal(new[] { PluginCapabilities.VirtualServer, PluginCapabilities.VirtualServerList },
+        Assert.Equal(
+            new[] { PluginCapabilities.VirtualServer, PluginCapabilities.VirtualServerList },
             manifest.Capabilities.ToArray());
         Assert.Equal(new[] { "proxmox" }, manifest.ServerModules.ToArray());
         Assert.Empty(PluginServerModules.Validate(manifest.ServerModules));
@@ -105,7 +106,8 @@ public sealed class PluginManifestTests
         var assemblyVersion = typeof(ProxmoxVirtualServerProvider).Assembly.GetName().Version;
 
         Assert.NotNull(assemblyVersion);
-        Assert.Equal(Version.Parse(Load().Version),
+        Assert.Equal(
+            Version.Parse(Load().Version),
             new Version(assemblyVersion.Major, assemblyVersion.Minor, assemblyVersion.Build));
     }
 
@@ -113,8 +115,9 @@ public sealed class PluginManifestTests
     [Fact]
     public void Plugin_IsBuiltAgainstSdkThree()
     {
-        var sdk = typeof(ProxmoxVirtualServerProvider).Assembly.GetReferencedAssemblies().Single(name
-            => name.Name == "Hostpanel.Sdk");
+        var sdk = typeof(ProxmoxVirtualServerProvider).Assembly
+            .GetReferencedAssemblies()
+            .Single(name => name.Name == "Hostpanel.Sdk");
 
         Assert.Equal(3, sdk.Version?.Major);
     }

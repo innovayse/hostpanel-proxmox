@@ -22,8 +22,9 @@ public sealed class ProxmoxSecretsTests
     public async Task WholeLife_LeavesNoSecretInLogsOrAddresses()
     {
         var created = await Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None);
-        await Harness.Provider.ResetRootPasswordAsync(new PanelChangePasswordContext(ProviderHarness.Server(),
-            ProviderHarness.Service(100), NewPassword), CancellationToken.None);
+        await Harness.Provider.ResetRootPasswordAsync(
+            new PanelChangePasswordContext(ProviderHarness.Server(), ProviderHarness.Service(100), NewPassword),
+            CancellationToken.None);
         await Harness.Provider.RebuildServerAsync(ProviderHarness.Rebuild(100), CancellationToken.None);
         Harness.Cluster.ForcedStatus = 403;
         await Harness.Provider.StartServerAsync(ProviderHarness.Account(100), CancellationToken.None);
@@ -32,8 +33,12 @@ public sealed class ProxmoxSecretsTests
         foreach (var secret in new[] { ProviderHarness.TokenSecret, ProviderHarness.RootPassword, NewPassword })
         {
             Assert.DoesNotContain(secret, text, StringComparison.Ordinal);
-            Assert.All(Harness.Cluster.Requests, request
-                => Assert.DoesNotContain(Uri.EscapeDataString(secret), request.Address, StringComparison.Ordinal));
+            Assert.All(
+                Harness.Cluster.Requests,
+                request => Assert.DoesNotContain(
+                    Uri.EscapeDataString(secret),
+                    request.Address,
+                    StringComparison.Ordinal));
         }
     }
 
@@ -54,9 +59,10 @@ public sealed class ProxmoxSecretsTests
     {
         Harness.Cluster.ForcedStatus = 500;
 
-        var exception = await Record.ExceptionAsync(()
-            => Harness.Provider.ResetRootPasswordAsync(new PanelChangePasswordContext(ProviderHarness.Server(),
-                ProviderHarness.Service(100), NewPassword), CancellationToken.None));
+        var reset = new PanelChangePasswordContext(ProviderHarness.Server(), ProviderHarness.Service(100), NewPassword);
+
+        var exception = await Record.ExceptionAsync(
+            () => Harness.Provider.ResetRootPasswordAsync(reset, CancellationToken.None));
 
         Assert.NotNull(exception);
         Assert.DoesNotContain(NewPassword, exception.ToString(), StringComparison.Ordinal);

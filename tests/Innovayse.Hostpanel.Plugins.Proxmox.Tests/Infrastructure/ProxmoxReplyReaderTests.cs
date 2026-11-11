@@ -12,7 +12,9 @@ public sealed class ProxmoxReplyReaderTests
     [Fact]
     public void Read_Object_FlattensScalars()
     {
-        var reply = ProxmoxReplyReader.Read("op", 200,
+        var reply = ProxmoxReplyReader.Read(
+            "op",
+            200,
             "{\"data\":{\"a\":\"x\",\"b\":2,\"c\":0.25,\"d\":true,\"e\":{\"f\":1},\"g\":null}}");
 
         var wire = reply.Object;
@@ -53,7 +55,9 @@ public sealed class ProxmoxReplyReaderTests
     [Fact]
     public void Long_FractionFigures_AreReadStrictly()
     {
-        var wire = ProxmoxReplyReader.Read("op", 200,
+        var wire = ProxmoxReplyReader.Read(
+            "op",
+            200,
             "{\"data\":{\"a\":2.0,\"b\":2.5,\"c\":\"abc\",\"d\":99999999999}}").Object;
 
         Assert.Equal(2L, wire?.Long("a"));

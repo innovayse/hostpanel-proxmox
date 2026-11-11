@@ -49,7 +49,11 @@ public sealed class ProxmoxReports
     /// <param name="plansText">The text of the plans setting, or <see langword="null"/> when none is saved.</param>
     /// <param name="time">The clock the usage figures are stamped with.</param>
     /// <param name="logger">Structured logger.</param>
-    public ProxmoxReports(IProxmoxApi api, ProxmoxInventory inventory, string? plansText, TimeProvider time,
+    public ProxmoxReports(
+        IProxmoxApi api,
+        ProxmoxInventory inventory,
+        string? plansText,
+        TimeProvider time,
         ILogger logger)
     {
         _api = api;
@@ -118,7 +122,8 @@ public sealed class ProxmoxReports
     /// <param name="service">The service and the reference of its machine.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The figures, or <c>NotFound</c>.</returns>
-    public async Task<ValueResult<VirtualServerUsage, PanelRefusalReason>> GetUsageAsync(PanelService service,
+    public async Task<ValueResult<VirtualServerUsage, PanelRefusalReason>> GetUsageAsync(
+        PanelService service,
         CancellationToken ct)
     {
         var server = await _inventory.FindOwnedAsync(service, ct);
@@ -168,7 +173,9 @@ public sealed class ProxmoxReports
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             // Only the exception type is logged: its text could name the address that was refused.
-            _logger.LogWarning("Proxmox VE connection test failed for server {ServerId} ({ErrorType}).", serverId,
+            _logger.LogWarning(
+                "Proxmox VE connection test failed for server {ServerId} ({ErrorType}).",
+                serverId,
                 ex.GetType().Name);
             return PanelConnectionTestResult.Failed(PanelConnectionOutcome.Unreachable);
         }

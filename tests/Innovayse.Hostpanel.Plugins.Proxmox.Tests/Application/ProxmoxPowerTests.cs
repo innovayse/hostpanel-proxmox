@@ -72,7 +72,8 @@ public sealed class ProxmoxPowerTests
         Harness.Cluster.AddServer(101, "web-02", 42, running: false, tags: "hostpanel;hostpanel-suspended");
 
         var stopped = await Harness.Provider.RebootServerAsync(ProviderHarness.Account(100), CancellationToken.None);
-        var suspended = await Harness.Provider.RebootServerAsync(new(ProviderHarness.Server(), new(42, "101")),
+        var suspended = await Harness.Provider.RebootServerAsync(
+            new(ProviderHarness.Server(), new(42, "101")),
             CancellationToken.None);
 
         Assert.Equal(PanelRefusalReason.Other, stopped.Reason);
@@ -98,7 +99,10 @@ public sealed class ProxmoxPowerTests
     [Fact]
     public async Task Suspend_TaggedButStillRunning_PowersOff()
     {
-        var machine = Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId,
+        var machine = Harness.Cluster.AddServer(
+            100,
+            "web-01",
+            ProviderHarness.ServiceId,
             tags: "hostpanel;hostpanel-suspended");
 
         var result = await Harness.Provider.SuspendServerAsync(ProviderHarness.Suspend(100), CancellationToken.None);
@@ -112,7 +116,11 @@ public sealed class ProxmoxPowerTests
     [Fact]
     public async Task Unsuspend_KeepsOtherTagsAndDoesNotStart()
     {
-        var machine = Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId, running: false,
+        var machine = Harness.Cluster.AddServer(
+            100,
+            "web-01",
+            ProviderHarness.ServiceId,
+            running: false,
             tags: "prod;hostpanel;hostpanel-suspended");
 
         var result = await Harness.Provider.UnsuspendServerAsync(ProviderHarness.Account(100), CancellationToken.None);
@@ -128,7 +136,11 @@ public sealed class ProxmoxPowerTests
     [Fact]
     public async Task Unsuspend_LastTag_DeletesTheSetting()
     {
-        var machine = Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId, running: false,
+        var machine = Harness.Cluster.AddServer(
+            100,
+            "web-01",
+            ProviderHarness.ServiceId,
+            running: false,
             tags: "hostpanel-suspended");
 
         await Harness.Provider.UnsuspendServerAsync(ProviderHarness.Account(100), CancellationToken.None);
