@@ -288,6 +288,7 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
 
     /// <summary>Builds the exception for an answer that is a success but not what the plugin needs.</summary>
     /// <param name="operation">The name of the call.</param>
+    /// <param name="status">The HTTP status of the answer.</param>
     /// <param name="problem">What was missing, in words that carry no platform text.</param>
     /// <returns>The exception.</returns>
     private static ProxmoxApiException Malformed(string operation, int status, string problem)
@@ -318,6 +319,7 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
 
     /// <summary>Reads the resource entry of one machine or template.</summary>
     /// <param name="item">The entry.</param>
+    /// <param name="status">The HTTP status of the answer the entry came in, for the failure message.</param>
     /// <returns>The machine.</returns>
     /// <exception cref="ProxmoxApiException">The entry holds no id or no node.</exception>
     private static ProxmoxVm ToMachine(ProxmoxObjectWire item, int status)

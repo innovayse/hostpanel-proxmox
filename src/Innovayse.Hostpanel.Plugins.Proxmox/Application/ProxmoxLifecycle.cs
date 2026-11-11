@@ -389,7 +389,6 @@ internal sealed class ProxmoxLifecycle
 
     /// <summary>Carries on a create whose earlier attempt left a machine under the name.</summary>
     /// <param name="existing">The machine that has the name.</param>
-    /// <param name="plan">The plan the create asks for.</param>
     /// <param name="context">The create.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
