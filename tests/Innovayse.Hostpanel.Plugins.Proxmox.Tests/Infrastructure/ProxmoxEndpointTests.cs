@@ -26,7 +26,10 @@ public sealed class ProxmoxEndpointTests
         Assert.Equal("http://pve.example.test:8443/api2/json/", endpoint?.BaseAddress.ToString());
     }
 
-    /// <summary>A server that cannot be called gives no endpoint: no token, a token id that is not user, realm and name, a header-breaking secret, a bad host or a bad port.</summary>
+    /// <summary>
+    /// A server that cannot be called gives no endpoint: no token, a token id that is not user, realm and name, a
+    /// header-breaking secret, a bad host or a bad port.
+    /// </summary>
     /// <param name="username">The saved user name.</param>
     /// <param name="secret">The saved secret.</param>
     /// <param name="host">The host name.</param>
@@ -47,7 +50,8 @@ public sealed class ProxmoxEndpointTests
     [InlineData("hostpanel@pve!panel", "secret", "pve.example.test", 70000)]
     public void TryCreate_UnusableServer_GivesNoEndpoint(string? username, string? secret, string host, int? port)
     {
-        var server = ProviderHarness.Server() with { Username = username, ApiToken = secret, Hostname = host, Port = port };
+        var server = ProviderHarness.Server() with { Username = username, ApiToken = secret, Hostname = host,
+            Port = port };
 
         Assert.Null(ProxmoxEndpoint.TryCreate(server));
     }
@@ -62,7 +66,9 @@ public sealed class ProxmoxEndpointTests
         Assert.DoesNotContain(ProviderHarness.TokenSecret, endpoint.ToString(), StringComparison.Ordinal);
     }
 
-    /// <summary>The header is the scheme, the token id and the secret joined by equals signs, which is how Proxmox VE reads it.</summary>
+    /// <summary>
+    /// The header is the scheme, the token id and the secret joined by equals signs, which is how Proxmox VE reads it.
+    /// </summary>
     [Fact]
     public void Authorize_SetsTheTokenHeader()
     {
@@ -71,7 +77,8 @@ public sealed class ProxmoxEndpointTests
 
         endpoint?.Authorize(message);
 
-        Assert.Equal($"PVEAPIToken={ProviderHarness.TokenId}={ProviderHarness.TokenSecret}", Assert.Single(message.Headers.GetValues("Authorization")));
+        Assert.Equal($"PVEAPIToken={ProviderHarness.TokenId}={ProviderHarness.TokenSecret}",
+            Assert.Single(message.Headers.GetValues("Authorization")));
     }
 
     /// <summary>A query is escaped, and an empty query adds no question mark.</summary>

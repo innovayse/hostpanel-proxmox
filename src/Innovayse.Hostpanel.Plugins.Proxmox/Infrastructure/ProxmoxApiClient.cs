@@ -13,8 +13,10 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure;
 
 /// <summary>
 /// Calls one Proxmox VE cluster's JSON API over the client the host's transport provides. Reads use GET and deletes use
-/// DELETE with their arguments in the address, which never holds a secret; changes use POST or PUT with a form body, which
-/// is where a password goes. It never logs, and it never reads a sentence the platform wrote: a token the platform does not
+/// DELETE with their arguments in the address, which never holds a secret; changes use POST or PUT with a form body,
+/// which
+/// is where a password goes. It never logs, and it never reads a sentence the platform wrote: a token the platform does
+/// not
 /// accept (HTTP 401 or 403) is <see cref="ProxmoxAccessDeniedException"/>, and every other failure is a
 /// <see cref="ProxmoxApiException"/> that names the call and the status.
 /// </summary>
@@ -45,16 +47,19 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
     public async Task<string> GetVersionAsync(CancellationToken ct)
     {
         var reply = await SendAsync(Get(ProxmoxOperations.GetVersion, ProxmoxPaths.Version), ct);
-        return reply.Object?.Text(ProxmoxFields.Version) ?? throw Malformed(ProxmoxOperations.GetVersion, "the answer holds no version");
+        return reply.Object?.Text(ProxmoxFields.Version)
+            ?? throw Malformed(ProxmoxOperations.GetVersion, "the answer holds no version");
     }
 
     /// <inheritdoc/>
     public async Task<IReadOnlyList<ProxmoxVm>> ListMachinesAsync(CancellationToken ct)
     {
-        var call = Get(ProxmoxOperations.ListMachines, ProxmoxPaths.ClusterResources, Pair(ProxmoxFields.Type, ProxmoxFields.TypeMachines));
+        var call = Get(ProxmoxOperations.ListMachines, ProxmoxPaths.ClusterResources,
+            Pair(ProxmoxFields.Type, ProxmoxFields.TypeMachines));
         var reply = await SendAsync(call, ct);
         return reply.Items
-            .Where(item => string.Equals(item.Text(ProxmoxFields.Type), ProxmoxFields.TypeQemu, StringComparison.Ordinal))
+            .Where(item => string.Equals(item.Text(ProxmoxFields.Type), ProxmoxFields.TypeQemu,
+                StringComparison.Ordinal))
             .Select(ToMachine)
             .ToList();
     }
@@ -90,11 +95,13 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
     public async Task<int> NextIdAsync(CancellationToken ct)
     {
         var reply = await SendAsync(Get(ProxmoxOperations.NextId, ProxmoxPaths.NextId), ct);
-        return ProxmoxVmIds.TryParse(reply.Value, out var vmid) ? vmid : throw Malformed(ProxmoxOperations.NextId, "the answer holds no machine id");
+        return ProxmoxVmIds.TryParse(reply.Value, out var vmid) ? vmid
+            : throw Malformed(ProxmoxOperations.NextId, "the answer holds no machine id");
     }
 
     /// <inheritdoc/>
-    public async Task<ProxmoxTask> CloneAsync(string node, int templateVmid, ProxmoxCloneOrder order, CancellationToken ct)
+    public async Task<ProxmoxTask> CloneAsync(string node, int templateVmid, ProxmoxCloneOrder order,
+        CancellationToken ct)
     {
         var arguments = new List<KeyValuePair<string, string>>
         {
@@ -107,7 +114,8 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
             arguments.Add(Pair(ProxmoxFields.Name, order.Name));
         }
 
-        var reply = await SendAsync(new ProxmoxCall(HttpMethod.Post, ProxmoxOperations.Clone, ProxmoxPaths.Clone(node, templateVmid), arguments), ct);
+        var reply = await SendAsync(new ProxmoxCall(HttpMethod.Post, ProxmoxOperations.Clone,
+            ProxmoxPaths.Clone(node, templateVmid), arguments), ct);
         return TaskOf(node, reply, ProxmoxOperations.Clone);
     }
 
@@ -128,7 +136,8 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
         if (change.Tags is not null)
         {
             // An empty tag text is not a value Proxmox VE takes; removing every tag is a delete of the setting.
-            arguments.Add(change.Tags.Length == 0 ? Pair(ProxmoxFields.Delete, ProxmoxFields.Tags) : Pair(ProxmoxFields.Tags, change.Tags));
+            arguments.Add(change.Tags.Length == 0 ? Pair(ProxmoxFields.Delete, ProxmoxFields.Tags)
+                : Pair(ProxmoxFields.Tags, change.Tags));
         }
 
         if (change.CloudInitUser is not null)
@@ -147,7 +156,8 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
             arguments.Add(Pair(ProxmoxFields.SshKeys, Uri.EscapeDataString(change.SshPublicKey)));
         }
 
-        await SendAsync(new ProxmoxCall(HttpMethod.Put, ProxmoxOperations.ChangeConfig, ProxmoxPaths.Config(node, vmid), arguments), ct);
+        await SendAsync(new ProxmoxCall(HttpMethod.Put, ProxmoxOperations.ChangeConfig, ProxmoxPaths.Config(node, vmid),
+            arguments), ct);
     }
 
     /// <inheritdoc/>
@@ -158,13 +168,15 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
             Pair(ProxmoxFields.Disk, diskKey),
             Pair(ProxmoxFields.Size, sizeGiB.ToString(CultureInfo.InvariantCulture) + ProxmoxFields.GibUnit),
         };
-        await SendAsync(new ProxmoxCall(HttpMethod.Put, ProxmoxOperations.ResizeDisk, ProxmoxPaths.Resize(node, vmid), arguments), ct);
+        await SendAsync(new ProxmoxCall(HttpMethod.Put, ProxmoxOperations.ResizeDisk, ProxmoxPaths.Resize(node, vmid),
+            arguments), ct);
     }
 
     /// <inheritdoc/>
     public async Task<ProxmoxTask> StartAsync(string node, int vmid, CancellationToken ct)
     {
-        var reply = await SendAsync(new ProxmoxCall(HttpMethod.Post, ProxmoxOperations.Start, ProxmoxPaths.Start(node, vmid), []), ct);
+        var reply = await SendAsync(new ProxmoxCall(HttpMethod.Post, ProxmoxOperations.Start,
+            ProxmoxPaths.Start(node, vmid), []), ct);
         return TaskOf(node, reply, ProxmoxOperations.Start);
     }
 
@@ -176,15 +188,18 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
             Pair(ProxmoxFields.Timeout, ProxmoxFields.GuestTimeoutSeconds),
             Pair(ProxmoxFields.ForceStop, ProxmoxFields.On),
         };
-        var reply = await SendAsync(new ProxmoxCall(HttpMethod.Post, ProxmoxOperations.Shutdown, ProxmoxPaths.Shutdown(node, vmid), arguments), ct);
+        var reply = await SendAsync(new ProxmoxCall(HttpMethod.Post, ProxmoxOperations.Shutdown,
+            ProxmoxPaths.Shutdown(node, vmid), arguments), ct);
         return TaskOf(node, reply, ProxmoxOperations.Shutdown);
     }
 
     /// <inheritdoc/>
     public async Task<ProxmoxTask> RebootAsync(string node, int vmid, CancellationToken ct)
     {
-        var arguments = new List<KeyValuePair<string, string>> { Pair(ProxmoxFields.Timeout, ProxmoxFields.GuestTimeoutSeconds) };
-        var reply = await SendAsync(new ProxmoxCall(HttpMethod.Post, ProxmoxOperations.Reboot, ProxmoxPaths.Reboot(node, vmid), arguments), ct);
+        var arguments = new List<KeyValuePair<string, string>> { Pair(ProxmoxFields.Timeout,
+            ProxmoxFields.GuestTimeoutSeconds) };
+        var reply = await SendAsync(new ProxmoxCall(HttpMethod.Post, ProxmoxOperations.Reboot,
+            ProxmoxPaths.Reboot(node, vmid), arguments), ct);
         return TaskOf(node, reply, ProxmoxOperations.Reboot);
     }
 
@@ -196,7 +211,8 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
             Pair(ProxmoxFields.Purge, ProxmoxFields.On),
             Pair(ProxmoxFields.DestroyUnreferencedDisks, ProxmoxFields.On),
         };
-        var reply = await SendAsync(new ProxmoxCall(HttpMethod.Delete, ProxmoxOperations.Delete, ProxmoxPaths.Machine(node, vmid), arguments), ct);
+        var reply = await SendAsync(new ProxmoxCall(HttpMethod.Delete, ProxmoxOperations.Delete,
+            ProxmoxPaths.Machine(node, vmid), arguments), ct);
         return TaskOf(node, reply, ProxmoxOperations.Delete);
     }
 
@@ -255,7 +271,8 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
     /// <exception cref="ProxmoxApiException">The answer holds no task id.</exception>
     private static ProxmoxTask TaskOf(string node, ProxmoxReplyWire reply, string operation)
     {
-        return string.IsNullOrWhiteSpace(reply.Value) ? throw Malformed(operation, "the answer holds no task id") : new ProxmoxTask(node, reply.Value);
+        return string.IsNullOrWhiteSpace(reply.Value) ? throw Malformed(operation, "the answer holds no task id")
+            : new ProxmoxTask(node, reply.Value);
     }
 
     /// <summary>Reads the resource entry of one machine or template.</summary>
@@ -264,8 +281,10 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
     /// <exception cref="ProxmoxApiException">The entry holds no id or no node.</exception>
     private static ProxmoxVm ToMachine(ProxmoxObjectWire item)
     {
-        var vmid = item.Integer(ProxmoxFields.Vmid) ?? throw Malformed(ProxmoxOperations.ListMachines, "an entry holds no machine id");
-        var node = item.Text(ProxmoxFields.Node) ?? throw Malformed(ProxmoxOperations.ListMachines, "an entry holds no node");
+        var vmid = item.Integer(ProxmoxFields.Vmid)
+            ?? throw Malformed(ProxmoxOperations.ListMachines, "an entry holds no machine id");
+        var node = item.Text(ProxmoxFields.Node)
+            ?? throw Malformed(ProxmoxOperations.ListMachines, "an entry holds no node");
         return new ProxmoxVm(
             vmid,
             node,
@@ -291,13 +310,16 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
         };
     }
 
-    /// <summary>Tells whether a task's exit status is a success: <c>OK</c>, or a warning count after a success.</summary>
+    /// <summary>
+    /// Tells whether a task's exit status is a success: <c>OK</c>, or a warning count after a success.
+    /// </summary>
     /// <param name="exitStatus">The exit status text, or <see langword="null"/>.</param>
     /// <returns><see langword="true"/> for <c>OK</c> and for a status that starts with <c>WARNINGS</c>.</returns>
     private static bool IsSuccess(string? exitStatus)
     {
         return string.Equals(exitStatus, ProxmoxFields.ExitOk, StringComparison.Ordinal)
-            || (exitStatus is not null && exitStatus.StartsWith(ProxmoxFields.ExitWarningsPrefix, StringComparison.Ordinal));
+            || (exitStatus is not null
+                && exitStatus.StartsWith(ProxmoxFields.ExitWarningsPrefix, StringComparison.Ordinal));
     }
 
     /// <summary>Sends one call and reads its answer.</summary>
@@ -305,7 +327,9 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The data of the answer.</returns>
     /// <exception cref="ProxmoxAccessDeniedException">The platform answered 401 or 403.</exception>
-    /// <exception cref="ProxmoxApiException">The platform answered another status that is not a success, or something that is not its JSON API.</exception>
+    /// <exception cref="ProxmoxApiException">
+    /// The platform answered another status that is not a success, or something that is not its JSON API.
+    /// </exception>
     private async Task<ProxmoxReplyWire> SendAsync(ProxmoxCall call, CancellationToken ct)
     {
         IReadOnlyList<KeyValuePair<string, string>> query = call.HasBody ? [] : call.Arguments;

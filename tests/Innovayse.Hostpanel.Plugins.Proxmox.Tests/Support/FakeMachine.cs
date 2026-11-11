@@ -1,6 +1,8 @@
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Tests.Support;
 
-/// <summary>One machine or template the fake Proxmox VE holds. Every member is plain state a test can read and set.</summary>
+/// <summary>
+/// One machine or template the fake Proxmox VE holds. Every member is plain state a test can read and set.
+/// </summary>
 internal sealed class FakeMachine
 {
     /// <summary>Gets or sets the machine id.</summary>
@@ -39,7 +41,9 @@ internal sealed class FakeMachine
     /// <summary>Gets or sets the lock the platform holds on the machine, or <see langword="null"/> for none.</summary>
     public string? Lock { get; set; }
 
-    /// <summary>Gets or sets how many reads of the configuration still show the lock before the platform lifts it.</summary>
+    /// <summary>
+    /// Gets or sets how many reads of the configuration still show the lock before the platform lifts it.
+    /// </summary>
     public int LockReadsLeft { get; set; }
 
     /// <summary>Gets or sets the cloud-init user last set.</summary>

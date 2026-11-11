@@ -3,7 +3,10 @@ using Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Application;
 
-/// <summary>Adds and removes the plugin's tags on a machine. Proxmox VE replaces the whole tag text on a write, so every other tag is carried over.</summary>
+/// <summary>
+/// Adds and removes the plugin's tags on a machine. Proxmox VE replaces the whole tag text on a write, so every other
+/// tag is carried over.
+/// </summary>
 public sealed class ProxmoxTagWriter
 {
     /// <summary>The platform the tags are written to.</summary>
@@ -47,6 +50,7 @@ public sealed class ProxmoxTagWriter
             return;
         }
 
-        await _api.ChangeConfigAsync(node, vmid, new ProxmoxConfigChange(Tags: ProxmoxTags.Remove(currentTags, tag)), ct);
+        await _api.ChangeConfigAsync(node, vmid, new ProxmoxConfigChange(Tags: ProxmoxTags.Remove(currentTags, tag)),
+            ct);
     }
 }

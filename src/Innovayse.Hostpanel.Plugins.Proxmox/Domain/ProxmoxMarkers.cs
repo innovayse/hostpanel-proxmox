@@ -8,7 +8,9 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 /// </summary>
 public static class ProxmoxMarkers
 {
-    /// <summary>The tag a machine carries once the plugin finished making it. It is the last thing a create writes.</summary>
+    /// <summary>
+    /// The tag a machine carries once the plugin finished making it. It is the last thing a create writes.
+    /// </summary>
     public const string ManagedTag = "hostpanel";
 
     /// <summary>The tag a machine carries while the host has it suspended.</summary>
@@ -31,6 +33,7 @@ public static class ProxmoxMarkers
     /// <returns><see langword="true"/> when the description is exactly the plugin's for that service.</returns>
     public static bool IsOwnedBy(string? description, int serviceId)
     {
-        return description is not null && string.Equals(description.Trim(), Description(serviceId), StringComparison.Ordinal);
+        return description is not null
+            && string.Equals(description.Trim(), Description(serviceId), StringComparison.Ordinal);
     }
 }

@@ -22,7 +22,8 @@ public sealed class ProxmoxApiClientTests
     private static ProxmoxApiClient ClientOver(HttpMessageHandler handler)
     {
         var endpoint = ProxmoxEndpoint.TryCreate(ProviderHarness.Server());
-        return new ProxmoxApiClient(new HttpClient(handler, disposeHandler: false), endpoint ?? throw new InvalidOperationException("The sample server is usable."));
+        return new ProxmoxApiClient(new HttpClient(handler, disposeHandler: false), endpoint
+            ?? throw new InvalidOperationException("The sample server is usable."));
     }
 
     /// <summary>Containers are left out of the machine list, templates are marked, and the figures are read.</summary>
@@ -40,13 +41,16 @@ public sealed class ProxmoxApiClientTests
         Assert.Equal(1024L * 1024 * 1024, machines[1].MemoryBytes);
     }
 
-    /// <summary>A clone is a full clone that carries the id, the description and the name in a form body, never in the address.</summary>
+    /// <summary>
+    /// A clone is a full clone that carries the id, the description and the name in a form body, never in the address.
+    /// </summary>
     [Fact]
     public async Task Clone_SendsAFullCloneInTheBody()
     {
         Cluster.AddTemplate(9000, "debian-12");
 
-        var task = await ClientOver(Cluster).CloneAsync("pve1", 9000, new ProxmoxCloneOrder(100, "web-01", "Managed"), CancellationToken.None);
+        var task = await ClientOver(Cluster).CloneAsync("pve1", 9000, new ProxmoxCloneOrder(100, "web-01", "Managed"),
+            CancellationToken.None);
 
         var request = Cluster.Requests.Single();
         Assert.Equal("pve1", task.Node);
@@ -58,7 +62,9 @@ public sealed class ProxmoxApiClientTests
         Assert.DoesNotContain('?', request.Address);
     }
 
-    /// <summary>A delete carries its switches in the address, since a delete has no body, and removes the disks.</summary>
+    /// <summary>
+    /// A delete carries its switches in the address, since a delete has no body, and removes the disks.
+    /// </summary>
     [Fact]
     public async Task Delete_SendsPurgeInTheAddress()
     {
@@ -73,7 +79,9 @@ public sealed class ProxmoxApiClientTests
         Assert.Empty(request.Form);
     }
 
-    /// <summary>A task is running, succeeded, or failed; an exit status of warnings after success is a success.</summary>
+    /// <summary>
+    /// A task is running, succeeded, or failed; an exit status of warnings after success is a success.
+    /// </summary>
     /// <param name="body">The answer.</param>
     /// <param name="expected">The state.</param>
     [Theory]
@@ -93,7 +101,9 @@ public sealed class ProxmoxApiClientTests
     [Fact]
     public async Task GetTaskState_UnknownStatus_Throws()
     {
-        await Assert.ThrowsAsync<ProxmoxApiException>(() => ClientOver(new StubHandler("{\"data\":{\"status\":\"weird\"}}")).GetTaskStateAsync(SampleTask, CancellationToken.None));
+        await Assert.ThrowsAsync<ProxmoxApiException>(()
+            => ClientOver(new StubHandler("{\"data\":{\"status\":\"weird\"}}")).GetTaskStateAsync(SampleTask,
+                CancellationToken.None));
     }
 
     /// <summary>The path of a task escapes the task id once, so its colons and signs cannot change the path.</summary>
@@ -111,6 +121,7 @@ public sealed class ProxmoxApiClientTests
     [Fact]
     public async Task Start_AnswerWithoutTaskId_Throws()
     {
-        await Assert.ThrowsAsync<ProxmoxApiException>(() => ClientOver(new StubHandler("{\"data\":null}")).StartAsync("pve1", 100, CancellationToken.None));
+        await Assert.ThrowsAsync<ProxmoxApiException>(()
+            => ClientOver(new StubHandler("{\"data\":null}")).StartAsync("pve1", 100, CancellationToken.None));
     }
 }

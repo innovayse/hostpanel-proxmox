@@ -4,13 +4,17 @@ using Innovayse.Hostpanel.Plugins.Proxmox.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Tests.Application;
 
-/// <summary>The create operation: what it sends and in which order, how it finds an earlier attempt, and what it refuses.</summary>
+/// <summary>
+/// The create operation: what it sends and in which order, how it finds an earlier attempt, and what it refuses.
+/// </summary>
 public sealed class ProxmoxCreateTests
 {
     /// <summary>Gets the harness the test runs on.</summary>
     private ProviderHarness Harness { get; } = new();
 
-    /// <summary>A fresh name is cloned from the template, sized, given its credentials, started and tagged last, in that order.</summary>
+    /// <summary>
+    /// A fresh name is cloned from the template, sized, given its credentials, started and tagged last, in that order.
+    /// </summary>
     [Fact]
     public async Task Create_FreshName_ClonesSizesStartsAndTagsLast()
     {
@@ -51,7 +55,9 @@ public sealed class ProxmoxCreateTests
         Assert.Equal(Uri.EscapeDataString(key), Harness.Cluster.Find(100)?.SshKeys);
     }
 
-    /// <summary>A plan whose disk is smaller than the template's leaves the disk alone, because a disk only grows.</summary>
+    /// <summary>
+    /// A plan whose disk is smaller than the template's leaves the disk alone, because a disk only grows.
+    /// </summary>
     [Fact]
     public async Task Create_PlanSmallerThanTemplateDisk_DoesNotResize()
     {
@@ -77,7 +83,9 @@ public sealed class ProxmoxCreateTests
         Assert.Empty(Harness.Cluster.Changes);
     }
 
-    /// <summary>A machine an earlier attempt left unfinished is carried on to the end, without a second clone.</summary>
+    /// <summary>
+    /// A machine an earlier attempt left unfinished is carried on to the end, without a second clone.
+    /// </summary>
     [Fact]
     public async Task Create_ExistingUnfinishedServer_FinishesIt()
     {
@@ -93,13 +101,17 @@ public sealed class ProxmoxCreateTests
         Assert.Equal("hostpanel", machine.Tags);
     }
 
-    /// <summary>When the answer of the clone is lost, the retry finds the machine by its name, waits for the clone's lock and finishes.</summary>
+    /// <summary>
+    /// When the answer of the clone is lost, the retry finds the machine by its name, waits for the clone's lock and
+    /// finishes.
+    /// </summary>
     [Fact]
     public async Task Create_AnswerLostAfterTheClone_RetryContinues()
     {
         Harness.Cluster.LockReads = 2;
         Harness.Cluster.LoseAnswerWhen = request => request.Path.EndsWith("/clone", StringComparison.Ordinal);
-        await Assert.ThrowsAsync<HttpRequestException>(() => Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None));
+        await Assert.ThrowsAsync<HttpRequestException>(()
+            => Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None));
         Harness.Cluster.LoseAnswerWhen = null;
 
         var retry = await Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None);
@@ -109,18 +121,23 @@ public sealed class ProxmoxCreateTests
         Assert.Equal("hostpanel", Harness.Cluster.Find(100)?.Tags);
     }
 
-    /// <summary>A lock that outlasts the bounded wait ends in a timeout, so the host retries; nothing is changed meanwhile.</summary>
+    /// <summary>
+    /// A lock that outlasts the bounded wait ends in a timeout, so the host retries; nothing is changed meanwhile.
+    /// </summary>
     [Fact]
     public async Task Create_LockOutlastsTheWait_Throws()
     {
         Harness.Cluster.LockReads = 1000;
 
-        await Assert.ThrowsAsync<TimeoutException>(() => Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None));
+        await Assert.ThrowsAsync<TimeoutException>(()
+            => Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None));
 
         Assert.Single(Harness.Cluster.Changes);
     }
 
-    /// <summary>A machine of another party under the same name is a refusal, and nothing is created or changed.</summary>
+    /// <summary>
+    /// A machine of another party under the same name is a refusal, and nothing is created or changed.
+    /// </summary>
     [Fact]
     public async Task Create_NameHeldByAStranger_IsRefusedAsNameInvalid()
     {
@@ -144,7 +161,9 @@ public sealed class ProxmoxCreateTests
         Assert.Equal(PanelRefusalReason.NameInvalid, result.Reason);
     }
 
-    /// <summary>A name, plan, image or password the plugin can judge alone is refused without any call to the cluster.</summary>
+    /// <summary>
+    /// A name, plan, image or password the plugin can judge alone is refused without any call to the cluster.
+    /// </summary>
     /// <param name="name">The name.</param>
     /// <param name="plan">The plan.</param>
     /// <param name="image">The image id.</param>
@@ -158,9 +177,11 @@ public sealed class ProxmoxCreateTests
     [InlineData("web-01", "gold", "9000", PanelRefusalReason.PackageUnknown)]
     [InlineData("web-01", "starter", "abc", PanelRefusalReason.ImageUnknown)]
     [InlineData("web-01", "starter", "5", PanelRefusalReason.ImageUnknown)]
-    public async Task Create_LocalRefusals_NeverCallTheCluster(string name, string plan, string image, PanelRefusalReason reason)
+    public async Task Create_LocalRefusals_NeverCallTheCluster(string name, string plan, string image,
+        PanelRefusalReason reason)
     {
-        var result = await Harness.Provider.CreateServerAsync(ProviderHarness.Create(name, plan, image), CancellationToken.None);
+        var result = await Harness.Provider.CreateServerAsync(ProviderHarness.Create(name, plan, image),
+            CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
         Assert.Equal(reason, result.Reason);
@@ -171,7 +192,8 @@ public sealed class ProxmoxCreateTests
     [Fact]
     public async Task Create_NameLongerThan63_IsRefused()
     {
-        var result = await Harness.Provider.CreateServerAsync(ProviderHarness.Create(new string('a', 64)), CancellationToken.None);
+        var result = await Harness.Provider.CreateServerAsync(ProviderHarness.Create(new string('a', 64)),
+            CancellationToken.None);
 
         Assert.Equal(PanelRefusalReason.NameInvalid, result.Reason);
     }
@@ -188,7 +210,10 @@ public sealed class ProxmoxCreateTests
         Assert.Empty(Harness.Cluster.Requests);
     }
 
-    /// <summary>An image id that is a number but not a template the cluster holds is refused, and so is a machine that is not a template.</summary>
+    /// <summary>
+    /// An image id that is a number but not a template the cluster holds is refused, and so is a machine that is not a
+    /// template.
+    /// </summary>
     /// <param name="image">The image id.</param>
     [Theory]
     [InlineData("9999")]
@@ -197,19 +222,24 @@ public sealed class ProxmoxCreateTests
     {
         Harness.Cluster.AddServer(300, "other", 7);
 
-        var result = await Harness.Provider.CreateServerAsync(ProviderHarness.Create(imageId: image), CancellationToken.None);
+        var result = await Harness.Provider.CreateServerAsync(ProviderHarness.Create(imageId: image),
+            CancellationToken.None);
 
         Assert.Equal(PanelRefusalReason.ImageUnknown, result.Reason);
         Assert.Empty(Harness.Cluster.Changes);
     }
 
-    /// <summary>A task that ends without success is an unfinished create: it throws, and the exception repeats nothing of the task.</summary>
+    /// <summary>
+    /// A task that ends without success is an unfinished create: it throws, and the exception repeats nothing of the
+    /// task.
+    /// </summary>
     [Fact]
     public async Task Create_TaskFails_ThrowsWithoutThePlatformsSentence()
     {
         Harness.Cluster.FailTasks = true;
 
-        var exception = await Assert.ThrowsAsync<ProxmoxTaskFailedException>(() => Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None));
+        var exception = await Assert.ThrowsAsync<ProxmoxTaskFailedException>(()
+            => Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None));
 
         Assert.DoesNotContain("secret-looking-name", exception.Message, StringComparison.Ordinal);
     }
@@ -220,7 +250,8 @@ public sealed class ProxmoxCreateTests
     {
         Harness.Cluster.TasksNeverEnd = true;
 
-        await Assert.ThrowsAsync<TimeoutException>(() => Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None));
+        await Assert.ThrowsAsync<TimeoutException>(()
+            => Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None));
 
         Assert.InRange(Harness.Time.Waited.TotalSeconds, 10, 11);
     }

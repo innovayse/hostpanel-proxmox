@@ -22,7 +22,10 @@ public static class ProxmoxSizes
 
     /// <summary>Reads a size such as <c>32G</c>, <c>512M</c> or <c>1T</c>.</summary>
     /// <param name="text">The size text of a disk entry, or <see langword="null"/>.</param>
-    /// <returns>The size in bytes, or <see langword="null"/> when the text is not a whole number with an optional K, M, G or T unit, or does not fit.</returns>
+    /// <returns>
+    /// The size in bytes, or <see langword="null"/> when the text is not a whole number with an optional K, M, G or T
+    /// unit, or does not fit.
+    /// </returns>
     public static long? ParseDiskSize(string? text)
     {
         if (string.IsNullOrWhiteSpace(text))
@@ -51,7 +54,9 @@ public static class ProxmoxSizes
 
     /// <summary>Gives the factor of a unit letter.</summary>
     /// <param name="unit">The last character of a size text.</param>
-    /// <returns>The bytes the unit stands for, or <see cref="NoUnit"/> when the character is not a unit letter.</returns>
+    /// <returns>
+    /// The bytes the unit stands for, or <see cref="NoUnit"/> when the character is not a unit letter.
+    /// </returns>
     private static long UnitFactor(char unit)
     {
         return unit switch

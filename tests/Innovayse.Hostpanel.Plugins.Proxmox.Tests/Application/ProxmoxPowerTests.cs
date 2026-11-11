@@ -21,7 +21,10 @@ public sealed class ProxmoxPowerTests
         Assert.True(machine.Running);
     }
 
-    /// <summary>The reference is the machine id only when the machine was made for this service: a machine another service owns is not found.</summary>
+    /// <summary>
+    /// The reference is the machine id only when the machine was made for this service: a machine another service owns
+    /// is not found.
+    /// </summary>
     [Fact]
     public async Task Start_MachineOfAnotherService_IsNotFoundAndNotTouched()
     {
@@ -59,7 +62,9 @@ public sealed class ProxmoxPowerTests
         Assert.Equal(2, Harness.Cluster.Count(HttpMethod.Post, "/status/reboot"));
     }
 
-    /// <summary>A server that is not running is refused a restart, and a suspended one is refused with the access reason.</summary>
+    /// <summary>
+    /// A server that is not running is refused a restart, and a suspended one is refused with the access reason.
+    /// </summary>
     [Fact]
     public async Task Reboot_StoppedAndSuspendedServers_AreRefused()
     {
@@ -67,7 +72,8 @@ public sealed class ProxmoxPowerTests
         Harness.Cluster.AddServer(101, "web-02", 42, running: false, tags: "hostpanel;hostpanel-suspended");
 
         var stopped = await Harness.Provider.RebootServerAsync(ProviderHarness.Account(100), CancellationToken.None);
-        var suspended = await Harness.Provider.RebootServerAsync(new(ProviderHarness.Server(), new(42, "101")), CancellationToken.None);
+        var suspended = await Harness.Provider.RebootServerAsync(new(ProviderHarness.Server(), new(42, "101")),
+            CancellationToken.None);
 
         Assert.Equal(PanelRefusalReason.Other, stopped.Reason);
         Assert.Equal(PanelRefusalReason.AccessDenied, suspended.Reason);
@@ -92,7 +98,8 @@ public sealed class ProxmoxPowerTests
     [Fact]
     public async Task Suspend_TaggedButStillRunning_PowersOff()
     {
-        var machine = Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId, tags: "hostpanel;hostpanel-suspended");
+        var machine = Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId,
+            tags: "hostpanel;hostpanel-suspended");
 
         var result = await Harness.Provider.SuspendServerAsync(ProviderHarness.Suspend(100), CancellationToken.None);
 
@@ -105,7 +112,8 @@ public sealed class ProxmoxPowerTests
     [Fact]
     public async Task Unsuspend_KeepsOtherTagsAndDoesNotStart()
     {
-        var machine = Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId, running: false, tags: "prod;hostpanel;hostpanel-suspended");
+        var machine = Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId, running: false,
+            tags: "prod;hostpanel;hostpanel-suspended");
 
         var result = await Harness.Provider.UnsuspendServerAsync(ProviderHarness.Account(100), CancellationToken.None);
 
@@ -114,11 +122,14 @@ public sealed class ProxmoxPowerTests
         Assert.False(machine.Running);
     }
 
-    /// <summary>When the only tag is removed the platform is told to delete the setting, since it takes no empty tag text.</summary>
+    /// <summary>
+    /// When the only tag is removed the platform is told to delete the setting, since it takes no empty tag text.
+    /// </summary>
     [Fact]
     public async Task Unsuspend_LastTag_DeletesTheSetting()
     {
-        var machine = Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId, running: false, tags: "hostpanel-suspended");
+        var machine = Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId, running: false,
+            tags: "hostpanel-suspended");
 
         await Harness.Provider.UnsuspendServerAsync(ProviderHarness.Account(100), CancellationToken.None);
 

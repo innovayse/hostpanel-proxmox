@@ -19,7 +19,8 @@ public sealed class ProxmoxContractTests
     [Fact]
     public async Task Create_Repeated_CreatesOnceAndKeepsTheReference()
     {
-        var first = await VirtualServerContract.AssertCreateIsIdempotentAsync(Harness.Provider, ProviderHarness.Create(), 3, CancellationToken.None);
+        var first = await VirtualServerContract.AssertCreateIsIdempotentAsync(Harness.Provider,
+            ProviderHarness.Create(), 3, CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
         Assert.Equal("100", first.Value?.ProvisioningRef);
@@ -32,7 +33,8 @@ public sealed class ProxmoxContractTests
     {
         Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId, running: false);
 
-        var first = await VirtualServerContract.AssertStartIsIdempotentAsync(Harness.Provider, ProviderHarness.Account(100), 3, CancellationToken.None);
+        var first = await VirtualServerContract.AssertStartIsIdempotentAsync(Harness.Provider,
+            ProviderHarness.Account(100), 3, CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
         Assert.Equal(1, Harness.Cluster.Count(HttpMethod.Post, "/status/start"));
@@ -44,7 +46,8 @@ public sealed class ProxmoxContractTests
     {
         Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId);
 
-        var first = await VirtualServerContract.AssertStopIsIdempotentAsync(Harness.Provider, ProviderHarness.Account(100), 3, CancellationToken.None);
+        var first = await VirtualServerContract.AssertStopIsIdempotentAsync(Harness.Provider,
+            ProviderHarness.Account(100), 3, CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
         Assert.Equal(1, Harness.Cluster.Count(HttpMethod.Post, "/status/shutdown"));
@@ -56,7 +59,8 @@ public sealed class ProxmoxContractTests
     {
         Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId);
 
-        var first = await VirtualServerContract.AssertSuspendIsIdempotentAsync(Harness.Provider, ProviderHarness.Suspend(100), 3, CancellationToken.None);
+        var first = await VirtualServerContract.AssertSuspendIsIdempotentAsync(Harness.Provider,
+            ProviderHarness.Suspend(100), 3, CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
         Assert.Equal(1, Harness.Cluster.Count(HttpMethod.Post, "/status/shutdown"));
@@ -67,9 +71,11 @@ public sealed class ProxmoxContractTests
     [Fact]
     public async Task Unsuspend_Repeated_UnsuspendsOnce()
     {
-        Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId, running: false, tags: "hostpanel;hostpanel-suspended");
+        Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId, running: false,
+            tags: "hostpanel;hostpanel-suspended");
 
-        var first = await VirtualServerContract.AssertUnsuspendIsIdempotentAsync(Harness.Provider, ProviderHarness.Account(100), 3, CancellationToken.None);
+        var first = await VirtualServerContract.AssertUnsuspendIsIdempotentAsync(Harness.Provider,
+            ProviderHarness.Account(100), 3, CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
         Assert.Equal("hostpanel", Harness.Cluster.Find(100)?.Tags);
@@ -82,7 +88,8 @@ public sealed class ProxmoxContractTests
     {
         Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId);
 
-        var first = await VirtualServerContract.AssertTerminateIsIdempotentAsync(Harness.Provider, ProviderHarness.Terminate(100), 3, CancellationToken.None);
+        var first = await VirtualServerContract.AssertTerminateIsIdempotentAsync(Harness.Provider,
+            ProviderHarness.Terminate(100), 3, CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
         Assert.Null(Harness.Cluster.Find(100));
@@ -95,13 +102,17 @@ public sealed class ProxmoxContractTests
     {
         Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId);
 
-        var first = await VirtualServerContract.AssertChangePlanIsIdempotentAsync(Harness.Provider, ProviderHarness.ChangePlan(100, "business"), 3, CancellationToken.None);
+        var first = await VirtualServerContract.AssertChangePlanIsIdempotentAsync(Harness.Provider,
+            ProviderHarness.ChangePlan(100, "business"), 3, CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
         Assert.Equal(1, Harness.Cluster.Count(HttpMethod.Put, "/resize"));
     }
 
-    /// <summary>A machine the cluster does not hold is not found by every operation that can say so, and a terminate of it is already done.</summary>
+    /// <summary>
+    /// A machine the cluster does not hold is not found by every operation that can say so, and a terminate of it is
+    /// already done.
+    /// </summary>
     [Fact]
     public async Task UnknownServer_IsNotFoundEverywhere()
     {
@@ -119,16 +130,19 @@ public sealed class ProxmoxContractTests
     {
         Harness.Cluster.AddTemplate(9001, "ubuntu-24");
 
-        await VirtualServerContract.AssertCatalogIsWellFormedAsync(Harness.Provider, new VirtualServerCatalogContext(ProviderHarness.Server()), CancellationToken.None);
+        await VirtualServerContract.AssertCatalogIsWellFormedAsync(Harness.Provider,
+            new VirtualServerCatalogContext(ProviderHarness.Server()), CancellationToken.None);
     }
 
     /// <summary>A suspended server is not started: the answer is a refusal with the access reason.</summary>
     [Fact]
     public async Task SuspendedServer_IsNotStarted()
     {
-        Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId, running: false, tags: "hostpanel;hostpanel-suspended");
+        Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId, running: false,
+            tags: "hostpanel;hostpanel-suspended");
 
-        await VirtualServerContract.AssertSuspendedServerIsNotStartedAsync(Harness.Provider, ProviderHarness.Account(100), CancellationToken.None);
+        await VirtualServerContract.AssertSuspendedServerIsNotStartedAsync(Harness.Provider,
+            ProviderHarness.Account(100), CancellationToken.None);
 
         Assert.Equal(0, Harness.Cluster.Count(HttpMethod.Post, "/status/start"));
     }
@@ -139,7 +153,8 @@ public sealed class ProxmoxContractTests
     {
         Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId);
 
-        await VirtualServerContract.AssertReadsAnswerValuesAsync(Harness.Provider, ProviderHarness.Account(100), CancellationToken.None);
+        await VirtualServerContract.AssertReadsAnswerValuesAsync(Harness.Provider, ProviderHarness.Account(100),
+            CancellationToken.None);
     }
 
     /// <summary>Following the cursor lists every server exactly once, over several pages.</summary>
@@ -151,23 +166,29 @@ public sealed class ProxmoxContractTests
             Harness.Cluster.AddServer(100 + index, $"web-{index:D3}", 1000 + index);
         }
 
-        var servers = await VirtualServerContract.AssertListServersIsCompleteAsync(Harness.Provider, ProviderHarness.Server(), 10, CancellationToken.None);
+        var servers = await VirtualServerContract.AssertListServersIsCompleteAsync(Harness.Provider,
+            ProviderHarness.Server(), 10, CancellationToken.None);
 
         Assert.Equal(120, servers.Count);
         Assert.Equal("100", servers[0].ProvisioningRef);
         Assert.Equal("219", servers[^1].ProvisioningRef);
     }
 
-    /// <summary>The connection test answers for a reachable cluster, a refused token and a cluster nothing listens on.</summary>
+    /// <summary>
+    /// The connection test answers for a reachable cluster, a refused token and a cluster nothing listens on.
+    /// </summary>
     [Fact]
     public async Task TestConnection_AnswersForEveryKindOfCluster()
     {
-        var reachable = await VirtualServerContract.AssertTestConnectionAnswersAsync(Harness.Provider, new PanelTestConnectionContext(ProviderHarness.Server()), CancellationToken.None);
+        var reachable = await VirtualServerContract.AssertTestConnectionAnswersAsync(Harness.Provider,
+            new PanelTestConnectionContext(ProviderHarness.Server()), CancellationToken.None);
         Harness.Cluster.ForcedStatus = 401;
-        var refused = await VirtualServerContract.AssertTestConnectionAnswersAsync(Harness.Provider, new PanelTestConnectionContext(ProviderHarness.Server()), CancellationToken.None);
+        var refused = await VirtualServerContract.AssertTestConnectionAnswersAsync(Harness.Provider,
+            new PanelTestConnectionContext(ProviderHarness.Server()), CancellationToken.None);
         Harness.Cluster.ForcedStatus = null;
         Harness.Cluster.Unreachable = true;
-        var unreachable = await VirtualServerContract.AssertTestConnectionAnswersAsync(Harness.Provider, new PanelTestConnectionContext(ProviderHarness.Server()), CancellationToken.None);
+        var unreachable = await VirtualServerContract.AssertTestConnectionAnswersAsync(Harness.Provider,
+            new PanelTestConnectionContext(ProviderHarness.Server()), CancellationToken.None);
 
         Assert.Equal(PanelConnectionOutcome.Connected, reachable.Outcome);
         Assert.Equal("8.2.4", reachable.Version);
@@ -182,7 +203,9 @@ public sealed class ProxmoxContractTests
         var created = await Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None);
 
         VirtualServerContract.AssertHidesSecrets(created, ProviderHarness.TokenSecret, ProviderHarness.RootPassword);
-        VirtualServerContract.AssertHidesSecrets(ProviderHarness.Create(), ProviderHarness.TokenSecret, ProviderHarness.RootPassword);
-        VirtualServerContract.AssertHidesSecrets(new ProxmoxConfigChange(CloudInitPassword: ProviderHarness.RootPassword), ProviderHarness.RootPassword);
+        VirtualServerContract.AssertHidesSecrets(ProviderHarness.Create(), ProviderHarness.TokenSecret,
+            ProviderHarness.RootPassword);
+        VirtualServerContract.AssertHidesSecrets(new ProxmoxConfigChange(
+            CloudInitPassword: ProviderHarness.RootPassword), ProviderHarness.RootPassword);
     }
 }

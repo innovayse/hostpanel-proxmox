@@ -1,6 +1,8 @@
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 
-/// <summary>A plan the operator defined: Proxmox VE has no plans of its own, so the plugin's settings hold them.</summary>
+/// <summary>
+/// A plan the operator defined: Proxmox VE has no plans of its own, so the plugin's settings hold them.
+/// </summary>
 /// <param name="Name">The plan name a product selects.</param>
 /// <param name="Cores">The number of virtual processors.</param>
 /// <param name="MemoryMiB">The memory in MiB.</param>

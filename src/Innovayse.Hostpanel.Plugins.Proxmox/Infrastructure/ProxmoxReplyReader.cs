@@ -13,7 +13,9 @@ internal static class ProxmoxReplyReader
     /// <param name="httpStatus">The HTTP status of the answer, for the failure message.</param>
     /// <param name="body">The answer body.</param>
     /// <returns>The <c>data</c> member, in the form it has; all empty for a <c>null</c> or boolean data.</returns>
-    /// <exception cref="ProxmoxApiException">The body is not JSON, or it is not an object with a <c>data</c> member.</exception>
+    /// <exception cref="ProxmoxApiException">
+    /// The body is not JSON, or it is not an object with a <c>data</c> member.
+    /// </exception>
     public static ProxmoxReplyWire Read(string operation, int httpStatus, string body)
     {
         JsonDocument document;

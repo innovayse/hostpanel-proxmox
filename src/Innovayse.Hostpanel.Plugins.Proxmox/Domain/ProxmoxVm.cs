@@ -9,9 +9,13 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 /// <param name="Power">The power state the platform reports.</param>
 /// <param name="IsTemplate"><see langword="true"/> for a template, which is an image and never a server.</param>
 /// <param name="Tags">The tag text of the machine, or <see langword="null"/> when the platform did not list it.</param>
-/// <param name="Cores">The number of virtual processors, or <see langword="null"/> when the platform did not say.</param>
+/// <param name="Cores">
+/// The number of virtual processors, or <see langword="null"/> when the platform did not say.
+/// </param>
 /// <param name="MemoryBytes">The memory in bytes, or <see langword="null"/> when the platform did not say.</param>
-/// <param name="DiskBytes">The size of the boot disk in bytes, or <see langword="null"/> when the platform did not say.</param>
+/// <param name="DiskBytes">
+/// The size of the boot disk in bytes, or <see langword="null"/> when the platform did not say.
+/// </param>
 public sealed record ProxmoxVm(
     int Vmid,
     string Node,

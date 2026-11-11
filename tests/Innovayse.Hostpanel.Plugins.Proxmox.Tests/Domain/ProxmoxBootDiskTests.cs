@@ -5,7 +5,9 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Tests.Domain;
 /// <summary>Finding the boot disk in a configuration.</summary>
 public sealed class ProxmoxBootDiskTests
 {
-    /// <summary>The first disk of the boot order that has a size is the boot disk; optical drives and other devices are skipped.</summary>
+    /// <summary>
+    /// The first disk of the boot order that has a size is the boot disk; optical drives and other devices are skipped.
+    /// </summary>
     [Fact]
     public void Find_BootOrder_PicksTheFirstSizedDisk()
     {
@@ -29,13 +31,17 @@ public sealed class ProxmoxBootDiskTests
         Assert.Equal(new ProxmoxDisk("sata0", 8L * ProxmoxSizes.BytesPerGiB), ProxmoxBootDisk.Find(configuration));
     }
 
-    /// <summary>A configuration that names no disk, or a disk without a size, gives no boot disk, and nothing is guessed.</summary>
+    /// <summary>
+    /// A configuration that names no disk, or a disk without a size, gives no boot disk, and nothing is guessed.
+    /// </summary>
     [Fact]
     public void Find_NothingReadable_IsNull()
     {
         Assert.Null(ProxmoxBootDisk.Find(new Dictionary<string, string>()));
         Assert.Null(ProxmoxBootDisk.Find(new Dictionary<string, string> { ["scsi0"] = "x:y,size=8G" }));
-        Assert.Null(ProxmoxBootDisk.Find(new Dictionary<string, string> { ["boot"] = "order=scsi0", ["scsi0"] = "x:y" }));
-        Assert.Null(ProxmoxBootDisk.Find(new Dictionary<string, string> { ["boot"] = "order=scsi", ["scsi"] = "x:y,size=8G" }));
+        Assert.Null(ProxmoxBootDisk.Find(new Dictionary<string, string> { ["boot"] = "order=scsi0",
+            ["scsi0"] = "x:y" }));
+        Assert.Null(ProxmoxBootDisk.Find(new Dictionary<string, string> { ["boot"] = "order=scsi",
+            ["scsi"] = "x:y,size=8G" }));
     }
 }

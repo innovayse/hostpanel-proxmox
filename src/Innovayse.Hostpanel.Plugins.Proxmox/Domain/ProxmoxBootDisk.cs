@@ -1,6 +1,8 @@
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 
-/// <summary>Finds the boot disk of a virtual machine in its configuration, the one disk a plan's size applies to.</summary>
+/// <summary>
+/// Finds the boot disk of a virtual machine in its configuration, the one disk a plan's size applies to.
+/// </summary>
 public static class ProxmoxBootDisk
 {
     /// <summary>The configuration key that holds the boot order.</summary>
@@ -29,7 +31,9 @@ public static class ProxmoxBootDisk
 
     /// <summary>Finds the first disk in the boot order that has a size.</summary>
     /// <param name="configuration">The scalar members of the machine's configuration, by key.</param>
-    /// <returns>The disk, or <see langword="null"/> when the configuration names no boot disk the plugin can read.</returns>
+    /// <returns>
+    /// The disk, or <see langword="null"/> when the configuration names no boot disk the plugin can read.
+    /// </returns>
     public static ProxmoxDisk? Find(IReadOnlyDictionary<string, string> configuration)
     {
         foreach (var key in BootCandidates(configuration))
@@ -54,7 +58,9 @@ public static class ProxmoxBootDisk
         return null;
     }
 
-    /// <summary>Lists the keys the machine boots from, in order: the boot order first, then the older single key.</summary>
+    /// <summary>
+    /// Lists the keys the machine boots from, in order: the boot order first, then the older single key.
+    /// </summary>
     /// <param name="configuration">The scalar members of the machine's configuration, by key.</param>
     /// <returns>The candidate keys; not all of them are disks.</returns>
     private static IEnumerable<string> BootCandidates(IReadOnlyDictionary<string, string> configuration)

@@ -1,6 +1,8 @@
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure.Configuration;
 
-/// <summary>The names the plugin gives its calls, for a failure message. They carry no address, no id and no value.</summary>
+/// <summary>
+/// The names the plugin gives its calls, for a failure message. They carry no address, no id and no value.
+/// </summary>
 internal static class ProxmoxOperations
 {
     /// <summary>Reads the platform version.</summary>

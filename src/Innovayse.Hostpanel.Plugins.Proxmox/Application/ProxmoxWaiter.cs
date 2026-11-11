@@ -6,8 +6,10 @@ using Innovayse.Hostpanel.Plugins.Proxmox.Domain.Exceptions;
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Application;
 
 /// <summary>
-/// Waits for what Proxmox VE does in the background: a task, and the lock a clone or a move leaves on a machine. Each wait
-/// is bounded by <see cref="ProxmoxTiming"/>, and the clock and the pause come from a <see cref="TimeProvider"/>, so a test
+/// Waits for what Proxmox VE does in the background: a task, and the lock a clone or a move leaves on a machine. Each
+/// wait
+/// is bounded by <see cref="ProxmoxTiming"/>, and the clock and the pause come from a <see cref="TimeProvider"/>, so a
+/// test
 /// controls both.
 /// </summary>
 public sealed class ProxmoxWaiter
@@ -49,7 +51,9 @@ public sealed class ProxmoxWaiter
         await PollAsync(() => _api.GetTaskStateAsync(task, ct), IsFinished, ct);
     }
 
-    /// <summary>Waits until a machine carries no lock, which is when a clone, a backup or a move on it has ended.</summary>
+    /// <summary>
+    /// Waits until a machine carries no lock, which is when a clone, a backup or a move on it has ended.
+    /// </summary>
     /// <param name="node">The node the machine is on.</param>
     /// <param name="vmid">The id of the machine.</param>
     /// <param name="ct">Cancellation token.</param>
@@ -60,10 +64,14 @@ public sealed class ProxmoxWaiter
         return PollAsync(() => _api.GetConfigAsync(node, vmid, ct), config => !config.IsLocked, ct);
     }
 
-    /// <summary>Reads until the answer says it is done, pausing between reads, and gives up when the time is used up.</summary>
+    /// <summary>
+    /// Reads until the answer says it is done, pausing between reads, and gives up when the time is used up.
+    /// </summary>
     /// <typeparam name="T">What each read answers.</typeparam>
     /// <param name="read">Reads once.</param>
-    /// <param name="isDone">Tells whether an answer is the final one; it may throw for an answer that is final and bad.</param>
+    /// <param name="isDone">
+    /// Tells whether an answer is the final one; it may throw for an answer that is final and bad.
+    /// </param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The final answer.</returns>
     /// <exception cref="TimeoutException">No read gave a final answer before the time ran out.</exception>
@@ -89,7 +97,9 @@ public sealed class ProxmoxWaiter
 
     /// <summary>Tells whether a task ended, and fails for one that ended badly.</summary>
     /// <param name="state">Where the task is.</param>
-    /// <returns><see langword="true"/> when the task ended with success, <see langword="false"/> while it runs.</returns>
+    /// <returns>
+    /// <see langword="true"/> when the task ended with success, <see langword="false"/> while it runs.
+    /// </returns>
     /// <exception cref="ProxmoxTaskFailedException">The task ended without success.</exception>
     /// <exception cref="InvalidOperationException">The state is not one the plugin knows.</exception>
     private static bool IsFinished(ProxmoxTaskState state)

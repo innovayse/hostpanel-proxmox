@@ -24,7 +24,10 @@ public sealed class ProxmoxInventory
     /// <summary>Finds the machine of a service.</summary>
     /// <param name="service">The service and the reference the plugin returned for it.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>The machine with its configuration, or <see langword="null"/> when the reference is not an id, no machine has it, or the machine that has it was not made for this service.</returns>
+    /// <returns>
+    /// The machine with its configuration, or <see langword="null"/> when the reference is not an id, no machine has
+    /// it, or the machine that has it was not made for this service.
+    /// </returns>
     public async Task<ProxmoxServer?> FindOwnedAsync(PanelService service, CancellationToken ct)
     {
         if (!ProxmoxVmIds.TryParse(service.ProvisioningRef, out var vmid))

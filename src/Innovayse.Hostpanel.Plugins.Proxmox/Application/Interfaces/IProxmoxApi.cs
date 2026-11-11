@@ -4,7 +4,8 @@ using Innovayse.Hostpanel.Plugins.Proxmox.Domain.Enums;
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Application.Interfaces;
 
 /// <summary>
-/// The calls the plugin makes to one Proxmox VE cluster, in the plugin's own terms. A token the platform does not accept is
+/// The calls the plugin makes to one Proxmox VE cluster, in the plugin's own terms. A token the platform does not
+/// accept is
 /// a <see cref="Domain.Exceptions.ProxmoxAccessDeniedException"/>; any other failure, and any answer that is not the
 /// platform's API, is an exception too, because the outcome is then unknown and the host retries. A call that starts an
 /// asynchronous task returns it, and the caller waits for it.
@@ -72,7 +73,10 @@ public interface IProxmoxApi
     /// <returns>The task that starts it.</returns>
     Task<ProxmoxTask> StartAsync(string node, int vmid, CancellationToken ct);
 
-    /// <summary>Shuts a machine down: a graceful shutdown that the platform turns into a power off when the guest does not answer in time.</summary>
+    /// <summary>
+    /// Shuts a machine down: a graceful shutdown that the platform turns into a power off when the guest does not
+    /// answer in time.
+    /// </summary>
     /// <param name="node">The node the machine is on.</param>
     /// <param name="vmid">The id of the machine.</param>
     /// <param name="ct">Cancellation token.</param>

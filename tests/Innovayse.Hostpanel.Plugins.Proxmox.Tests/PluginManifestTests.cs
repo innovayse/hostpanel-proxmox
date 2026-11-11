@@ -12,7 +12,9 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Tests;
 /// <summary>The shipped <c>plugin.json</c>: it must read as the SDK's manifest and agree with the code.</summary>
 public sealed class PluginManifestTests
 {
-    /// <summary>Reads the manifest the way the SDK types describe it: camelCase names, enum names in any case.</summary>
+    /// <summary>
+    /// Reads the manifest the way the SDK types describe it: camelCase names, enum names in any case.
+    /// </summary>
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
@@ -23,10 +25,13 @@ public sealed class PluginManifestTests
     private static PluginManifest Load()
     {
         var text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "plugin.json"));
-        return JsonSerializer.Deserialize<PluginManifest>(text, Options) ?? throw new InvalidOperationException("The manifest did not read.");
+        return JsonSerializer.Deserialize<PluginManifest>(text, Options)
+            ?? throw new InvalidOperationException("The manifest did not read.");
     }
 
-    /// <summary>The manifest declares version 2, a provisioning plugin owned by Innovayse, and the id the provider names.</summary>
+    /// <summary>
+    /// The manifest declares version 2, a provisioning plugin owned by Innovayse, and the id the provider names.
+    /// </summary>
     [Fact]
     public void Manifest_DeclaresAV2ProvisioningPlugin()
     {
@@ -41,18 +46,24 @@ public sealed class PluginManifestTests
         Assert.True(manifest.ShowInIntegrations);
     }
 
-    /// <summary>The manifest promises the virtual server capabilities and lists a well formed server module, as the host requires.</summary>
+    /// <summary>
+    /// The manifest promises the virtual server capabilities and lists a well formed server module, as the host
+    /// requires.
+    /// </summary>
     [Fact]
     public void Manifest_DeclaresTheVirtualServerCapabilitiesAndAServerModule()
     {
         var manifest = Load();
 
-        Assert.Equal(new[] { PluginCapabilities.VirtualServer, PluginCapabilities.VirtualServerList }, manifest.Capabilities.ToArray());
+        Assert.Equal(new[] { PluginCapabilities.VirtualServer, PluginCapabilities.VirtualServerList },
+            manifest.Capabilities.ToArray());
         Assert.Equal(new[] { "proxmox" }, manifest.ServerModules.ToArray());
         Assert.Empty(PluginServerModules.Validate(manifest.ServerModules));
     }
 
-    /// <summary>The entry point names the provider class, and that class implements every contract the capabilities promise.</summary>
+    /// <summary>
+    /// The entry point names the provider class, and that class implements every contract the capabilities promise.
+    /// </summary>
     [Fact]
     public void Manifest_EntryPointImplementsWhatTheCapabilitiesPromise()
     {
@@ -63,7 +74,10 @@ public sealed class PluginManifestTests
         Assert.True(typeof(IVirtualServerListPlugin).IsAssignableFrom(type));
     }
 
-    /// <summary>The provider has the one public constructor the host activates, and it takes the configuration and the transport.</summary>
+    /// <summary>
+    /// The provider has the one public constructor the host activates, and it takes the configuration and the
+    /// transport.
+    /// </summary>
     [Fact]
     public void Provider_HasOnePublicConstructorThatTakesTheConfigurationAndTheTransport()
     {
@@ -91,14 +105,16 @@ public sealed class PluginManifestTests
         var assemblyVersion = typeof(ProxmoxVirtualServerProvider).Assembly.GetName().Version;
 
         Assert.NotNull(assemblyVersion);
-        Assert.Equal(Version.Parse(Load().Version), new Version(assemblyVersion.Major, assemblyVersion.Minor, assemblyVersion.Build));
+        Assert.Equal(Version.Parse(Load().Version),
+            new Version(assemblyVersion.Major, assemblyVersion.Minor, assemblyVersion.Build));
     }
 
     /// <summary>The plugin compiles against the SDK major the host requires.</summary>
     [Fact]
     public void Plugin_IsBuiltAgainstSdkThree()
     {
-        var sdk = typeof(ProxmoxVirtualServerProvider).Assembly.GetReferencedAssemblies().Single(name => name.Name == "Hostpanel.Sdk");
+        var sdk = typeof(ProxmoxVirtualServerProvider).Assembly.GetReferencedAssemblies().Single(name
+            => name.Name == "Hostpanel.Sdk");
 
         Assert.Equal(3, sdk.Version?.Major);
     }

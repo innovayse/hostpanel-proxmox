@@ -4,11 +4,15 @@ using Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure.Configuration;
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure.Dtos;
 
 /// <summary>
-/// One JSON object of a Proxmox VE answer, flattened to its scalar members as text. Proxmox VE writes the same figure as a
+/// One JSON object of a Proxmox VE answer, flattened to its scalar members as text. Proxmox VE writes the same figure
+/// as a
 /// number in one version and as text in another, so every member is read through one lenient accessor here instead of
 /// through a typed shape that would break on the difference.
 /// </summary>
-/// <param name="Fields">The scalar members by name: a string as it is, a number as its digits, a boolean as <c>true</c> or <c>false</c>. Members that are objects or arrays are left out.</param>
+/// <param name="Fields">
+/// The scalar members by name: a string as it is, a number as its digits, a boolean as <c>true</c> or <c>false</c>.
+/// Members that are objects or arrays are left out.
+/// </param>
 internal sealed record ProxmoxObjectWire(IReadOnlyDictionary<string, string> Fields)
 {
     /// <summary>Reads a member as text.</summary>
@@ -21,7 +25,9 @@ internal sealed record ProxmoxObjectWire(IReadOnlyDictionary<string, string> Fie
 
     /// <summary>Reads a member as a whole number.</summary>
     /// <param name="name">The member name.</param>
-    /// <returns>The number, or <see langword="null"/> when the member is missing or is not a whole number that fits.</returns>
+    /// <returns>
+    /// The number, or <see langword="null"/> when the member is missing or is not a whole number that fits.
+    /// </returns>
     public long? Long(string name)
     {
         var text = Text(name);
@@ -36,7 +42,8 @@ internal sealed record ProxmoxObjectWire(IReadOnlyDictionary<string, string> Fie
         }
 
         // A figure such as 2.0 is a whole number written with a fraction; one such as 2.5 is not.
-        if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && number == Math.Floor(number) && Math.Abs(number) < long.MaxValue)
+        if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
+            && number == Math.Floor(number) && Math.Abs(number) < long.MaxValue)
         {
             return (long)number;
         }
@@ -46,7 +53,9 @@ internal sealed record ProxmoxObjectWire(IReadOnlyDictionary<string, string> Fie
 
     /// <summary>Reads a member as a whole number that fits an <see cref="int"/>.</summary>
     /// <param name="name">The member name.</param>
-    /// <returns>The number, or <see langword="null"/> when the member is missing, is not a whole number or does not fit.</returns>
+    /// <returns>
+    /// The number, or <see langword="null"/> when the member is missing, is not a whole number or does not fit.
+    /// </returns>
     public int? Integer(string name)
     {
         var value = Long(name);
@@ -59,12 +68,16 @@ internal sealed record ProxmoxObjectWire(IReadOnlyDictionary<string, string> Fie
     public double? Number(string name)
     {
         var text = Text(name);
-        return text is not null && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? number : null;
+        return text is not null
+            && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? number : null;
     }
 
     /// <summary>Reads a member as a switch: Proxmox VE writes <c>1</c> or <c>true</c> for on.</summary>
     /// <param name="name">The member name.</param>
-    /// <returns><see langword="true"/> when the member is <c>1</c> or <c>true</c>; <see langword="false"/> otherwise, a missing member included.</returns>
+    /// <returns>
+    /// <see langword="true"/> when the member is <c>1</c> or <c>true</c>; <see langword="false"/> otherwise, a missing
+    /// member included.
+    /// </returns>
     public bool Flag(string name)
     {
         var text = Text(name);

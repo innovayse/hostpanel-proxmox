@@ -7,9 +7,12 @@ using Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Tests.Support;
 
 /// <summary>
-/// A Proxmox VE cluster of one node, written from the platform's documentation: it holds machines and templates, answers
-/// the calls the plugin makes, runs clones, starts and deletes as tasks that report running for a while, and records every
-/// request. It is as strict as the platform is about state: starting a running machine, stopping a stopped one, deleting a
+/// A Proxmox VE cluster of one node, written from the platform's documentation: it holds machines and templates,
+/// answers
+/// the calls the plugin makes, runs clones, starts and deletes as tasks that report running for a while, and records
+/// every
+/// request. It is as strict as the platform is about state: starting a running machine, stopping a stopped one,
+/// deleting a
 /// running one and changing a locked one are all errors, so a plugin that does not look first fails its test.
 /// </summary>
 internal sealed class FakeProxmox : HttpMessageHandler
@@ -23,7 +26,10 @@ internal sealed class FakeProxmox : HttpMessageHandler
     /// <summary>The version the fake reports.</summary>
     private const string SampleVersion = "8.2.4";
 
-    /// <summary>The exit status of a task that failed; it carries a sentence that echoes what the caller sent, as the real log does.</summary>
+    /// <summary>
+    /// The exit status of a task that failed; it carries a sentence that echoes what the caller sent, as the real log
+    /// does.
+    /// </summary>
     private const string FailedExit = "clone failed: hostname 'secret-looking-name' is not allowed";
 
     /// <summary>The machines and templates, in the order they were added.</summary>
@@ -41,7 +47,10 @@ internal sealed class FakeProxmox : HttpMessageHandler
     /// <summary>Gets or sets how many times a task answers that it is running before it ends.</summary>
     public int TaskPolls { get; set; } = 1;
 
-    /// <summary>Gets or sets how many reads of a new machine's configuration still show the clone lock, before the platform lifts it.</summary>
+    /// <summary>
+    /// Gets or sets how many reads of a new machine's configuration still show the clone lock, before the platform
+    /// lifts it.
+    /// </summary>
     public int LockReads { get; set; }
 
     /// <summary>Gets or sets a value indicating whether tasks end without success.</summary>
@@ -50,16 +59,25 @@ internal sealed class FakeProxmox : HttpMessageHandler
     /// <summary>Gets or sets a value indicating whether tasks never end, as when the platform is stuck.</summary>
     public bool TasksNeverEnd { get; set; }
 
-    /// <summary>Gets or sets a status that every request is answered with, or <see langword="null"/> to answer normally.</summary>
+    /// <summary>
+    /// Gets or sets a status that every request is answered with, or <see langword="null"/> to answer normally.
+    /// </summary>
     public int? ForcedStatus { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether the cluster cannot be reached: every request fails before an answer.</summary>
+    /// <summary>
+    /// Gets or sets a value indicating whether the cluster cannot be reached: every request fails before an answer.
+    /// </summary>
     public bool Unreachable { get; set; }
 
-    /// <summary>Gets or sets a body that every request is answered with in place of the real one, with status 200.</summary>
+    /// <summary>
+    /// Gets or sets a body that every request is answered with in place of the real one, with status 200.
+    /// </summary>
     public string? ForcedBody { get; set; }
 
-    /// <summary>Gets or sets a test that picks the requests whose answer is lost: the platform does what it was asked and the answer never arrives.</summary>
+    /// <summary>
+    /// Gets or sets a test that picks the requests whose answer is lost: the platform does what it was asked and the
+    /// answer never arrives.
+    /// </summary>
     public Func<RecordedRequest, bool>? LoseAnswerWhen { get; set; }
 
     /// <summary>Gets the requests that change something, in order.</summary>
@@ -73,19 +91,24 @@ internal sealed class FakeProxmox : HttpMessageHandler
     /// <returns>The template.</returns>
     public FakeMachine AddTemplate(int vmid, string name, int diskGiB = 10, string node = DefaultNode)
     {
-        var template = new FakeMachine { Vmid = vmid, Name = name, Template = true, DiskGiB = diskGiB, Node = node, Cores = 1, MemoryMiB = 512 };
+        var template = new FakeMachine { Vmid = vmid, Name = name, Template = true, DiskGiB = diskGiB, Node = node,
+            Cores = 1, MemoryMiB = 512 };
         _machines.Add(template);
         return template;
     }
 
-    /// <summary>Adds a machine the way the plugin would have made it: its description names the service and it carries the managed tag.</summary>
+    /// <summary>
+    /// Adds a machine the way the plugin would have made it: its description names the service and it carries the
+    /// managed tag.
+    /// </summary>
     /// <param name="vmid">The id.</param>
     /// <param name="name">The name.</param>
     /// <param name="serviceId">The host's id of the service the machine belongs to.</param>
     /// <param name="running">Whether it runs.</param>
     /// <param name="tags">The tag text.</param>
     /// <returns>The machine.</returns>
-    public FakeMachine AddServer(int vmid, string name, int serviceId, bool running = true, string? tags = ProxmoxMarkers.ManagedTag)
+    public FakeMachine AddServer(int vmid, string name, int serviceId, bool running = true,
+        string? tags = ProxmoxMarkers.ManagedTag)
     {
         var machine = new FakeMachine
         {
@@ -108,7 +131,8 @@ internal sealed class FakeProxmox : HttpMessageHandler
     /// <returns>The machine.</returns>
     public FakeMachine AddStranger(int vmid, string name)
     {
-        var machine = new FakeMachine { Vmid = vmid, Name = name, Description = "someone else's machine", Running = true };
+        var machine = new FakeMachine { Vmid = vmid, Name = name, Description = "someone else's machine",
+            Running = true };
         _machines.Add(machine);
         return machine;
     }
@@ -127,11 +151,13 @@ internal sealed class FakeProxmox : HttpMessageHandler
     /// <returns>The number of such requests.</returns>
     public int Count(HttpMethod method, string suffix)
     {
-        return Requests.Count(request => request.Method == method && request.Path.EndsWith(suffix, StringComparison.Ordinal));
+        return Requests.Count(request => request.Method == method
+            && request.Path.EndsWith(suffix, StringComparison.Ordinal));
     }
 
     /// <inheritdoc/>
-    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
+        CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var recorded = await RecordAsync(request, cancellationToken);
@@ -174,8 +200,10 @@ internal sealed class FakeProxmox : HttpMessageHandler
         }
 
         var form = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(ct);
-        var authorization = request.Headers.TryGetValues("Authorization", out var values) ? string.Join(",", values) : string.Empty;
-        return new RecordedRequest(request.Method, path, address.AbsoluteUri, Decode(address.Query), Decode(form), authorization);
+        var authorization = request.Headers.TryGetValues("Authorization", out var values) ? string.Join(",", values)
+            : string.Empty;
+        return new RecordedRequest(request.Method, path, address.AbsoluteUri, Decode(address.Query), Decode(form),
+            authorization);
     }
 
     /// <summary>Decodes a query string or a form body.</summary>
@@ -187,7 +215,8 @@ internal sealed class FakeProxmox : HttpMessageHandler
         foreach (var pair in text.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
         {
             var parts = pair.Split('=', 2);
-            result[Uri.UnescapeDataString(parts[0].Replace('+', ' '))] = parts.Length == 2 ? Uri.UnescapeDataString(parts[1].Replace('+', ' ')) : string.Empty;
+            result[Uri.UnescapeDataString(parts[0].Replace('+', ' '))] = parts.Length == 2
+                ? Uri.UnescapeDataString(parts[1].Replace('+', ' ')) : string.Empty;
         }
 
         return result;
@@ -203,7 +232,9 @@ internal sealed class FakeProxmox : HttpMessageHandler
     }
 
     /// <summary>Builds a success answer around some data.</summary>
-    /// <param name="data">The data: a string, a number, a dictionary, a list of dictionaries or <see langword="null"/>.</param>
+    /// <param name="data">
+    /// The data: a string, a number, a dictionary, a list of dictionaries or <see langword="null"/>.
+    /// </param>
     /// <returns>The response.</returns>
     private static HttpResponseMessage Data(object? data)
     {
@@ -214,7 +245,8 @@ internal sealed class FakeProxmox : HttpMessageHandler
     /// <returns>The response.</returns>
     private static HttpResponseMessage Failure()
     {
-        return Reply(HttpStatusCode.InternalServerError, "{\"data\":null,\"message\":\"a sentence the plugin must not repeat\"}");
+        return Reply(HttpStatusCode.InternalServerError,
+            "{\"data\":null,\"message\":\"a sentence the plugin must not repeat\"}");
     }
 
     /// <summary>Sends a request to the handler of its path.</summary>
@@ -244,7 +276,8 @@ internal sealed class FakeProxmox : HttpMessageHandler
             return TaskStatus(upid);
         }
 
-        if (segments is ["nodes", var machineNode, "qemu", var id, .. var rest] && int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var vmid))
+        if (segments is ["nodes", var machineNode, "qemu", var id, .. var rest]
+            && int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var vmid))
         {
             var machine = Find(vmid);
             if (machine is null || machine.Node != machineNode)
@@ -279,7 +312,8 @@ internal sealed class FakeProxmox : HttpMessageHandler
             ["status", "current"] when method == HttpMethod.Get => Data(Status(machine)),
             ["clone"] when method == HttpMethod.Post => Clone(machine, request.Form),
             ["status", "start"] when method == HttpMethod.Post => PowerChange(machine, wantRunning: true, "qmstart"),
-            ["status", "shutdown"] when method == HttpMethod.Post => PowerChange(machine, wantRunning: false, "qmshutdown"),
+            ["status", "shutdown"] when method == HttpMethod.Post
+                => PowerChange(machine, wantRunning: false, "qmshutdown"),
             ["status", "reboot"] when method == HttpMethod.Post => Reboot(machine),
             _ => Reply(HttpStatusCode.NotFound, "{}"),
         };
@@ -303,11 +337,14 @@ internal sealed class FakeProxmox : HttpMessageHandler
             ["maxmem"] = machine.MemoryMiB * ProxmoxSizes.BytesPerMiB,
             ["maxdisk"] = machine.DiskGiB * ProxmoxSizes.BytesPerGiB,
         }).ToList();
-        items.Add(new Dictionary<string, object?> { ["id"] = "lxc/900", ["type"] = "lxc", ["vmid"] = 900, ["node"] = DefaultNode, ["name"] = "a-container", ["status"] = "running" });
+        items.Add(new Dictionary<string, object?> { ["id"] = "lxc/900", ["type"] = "lxc", ["vmid"] = 900,
+            ["node"] = DefaultNode, ["name"] = "a-container", ["status"] = "running" });
         return items;
     }
 
-    /// <summary>Answers a read of a configuration, lifting the clone lock once it has been seen as often as the test wants.</summary>
+    /// <summary>
+    /// Answers a read of a configuration, lifting the clone lock once it has been seen as often as the test wants.
+    /// </summary>
     /// <param name="machine">The machine.</param>
     /// <returns>The configuration members.</returns>
     private static Dictionary<string, object?> ReadConfiguration(FakeMachine machine)
@@ -338,7 +375,9 @@ internal sealed class FakeProxmox : HttpMessageHandler
             ["cores"] = machine.Cores,
             ["memory"] = machine.MemoryMiB,
             ["boot"] = "order=" + machine.BootKey + ";net0",
-            [machine.BootKey] = "local-lvm:vm-" + machine.Vmid.ToString(CultureInfo.InvariantCulture) + "-disk-0,size=" + machine.DiskGiB.ToString(CultureInfo.InvariantCulture) + "G",
+            [machine.BootKey] = "local-lvm:vm-" + machine.Vmid.ToString(
+                CultureInfo.InvariantCulture) + "-disk-0,size=" + machine.DiskGiB.ToString(
+                    CultureInfo.InvariantCulture) + "G",
             ["ide2"] = "none,media=cdrom",
         };
         if (machine.Name is not null)
@@ -395,10 +434,14 @@ internal sealed class FakeProxmox : HttpMessageHandler
     /// <summary>Makes a machine from a template.</summary>
     /// <param name="template">The template.</param>
     /// <param name="form">The parameters of the clone.</param>
-    /// <returns>The answer with the task id, or a failure when the source is not a template or the id is taken.</returns>
+    /// <returns>
+    /// The answer with the task id, or a failure when the source is not a template or the id is taken.
+    /// </returns>
     private HttpResponseMessage Clone(FakeMachine template, IReadOnlyDictionary<string, string> form)
     {
-        if (!template.Template || !int.TryParse(form.GetValueOrDefault("newid"), NumberStyles.None, CultureInfo.InvariantCulture, out var newId) || Find(newId) is not null)
+        if (!template.Template
+            || !int.TryParse(form.GetValueOrDefault("newid"), NumberStyles.None, CultureInfo.InvariantCulture,
+                out var newId) || Find(newId) is not null)
         {
             return Failure();
         }
@@ -469,7 +512,9 @@ internal sealed class FakeProxmox : HttpMessageHandler
     private static HttpResponseMessage Resize(FakeMachine machine, IReadOnlyDictionary<string, string> form)
     {
         var size = form.GetValueOrDefault("size") ?? string.Empty;
-        if (form.GetValueOrDefault("disk") != machine.BootKey || !size.EndsWith('G') || !int.TryParse(size[..^1], NumberStyles.None, CultureInfo.InvariantCulture, out var gib) || gib < machine.DiskGiB)
+        if (form.GetValueOrDefault("disk") != machine.BootKey || !size.EndsWith('G')
+            || !int.TryParse(size[..^1], NumberStyles.None, CultureInfo.InvariantCulture, out var gib)
+                || gib < machine.DiskGiB)
         {
             return Failure();
         }
@@ -499,7 +544,8 @@ internal sealed class FakeProxmox : HttpMessageHandler
     /// <returns>The answer with the task id.</returns>
     private HttpResponseMessage Reboot(FakeMachine machine)
     {
-        return machine.Lock is not null || !machine.Running ? Failure() : StartTask(machine.Node, "qmreboot", machine.Vmid);
+        return machine.Lock is not null || !machine.Running ? Failure()
+            : StartTask(machine.Node, "qmreboot", machine.Vmid);
     }
 
     /// <summary>Deletes a machine; a running or locked one is an error.</summary>
@@ -545,7 +591,8 @@ internal sealed class FakeProxmox : HttpMessageHandler
             return Data(new Dictionary<string, object?> { ["status"] = "running" });
         }
 
-        return Data(new Dictionary<string, object?> { ["status"] = "stopped", ["exitstatus"] = FailTasks ? FailedExit : "OK" });
+        return Data(new Dictionary<string, object?> { ["status"] = "stopped", ["exitstatus"] = FailTasks ? FailedExit
+            : "OK" });
     }
 
     /// <summary>The state of one task.</summary>

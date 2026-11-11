@@ -2,7 +2,8 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Tests.Support;
 
 /// <summary>
 /// A clock that only moves when the code under test waits: every timer fires at once and the clock jumps forward by the
-/// time the timer was asked to wait. A test of a bounded wait therefore runs in no real time and still sees the deadline pass.
+/// time the timer was asked to wait. A test of a bounded wait therefore runs in no real time and still sees the
+/// deadline pass.
 /// </summary>
 internal sealed class SteppingTimeProvider : TimeProvider
 {

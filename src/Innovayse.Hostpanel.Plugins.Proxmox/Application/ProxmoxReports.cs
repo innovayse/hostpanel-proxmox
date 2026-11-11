@@ -10,7 +10,10 @@ using Microsoft.Extensions.Logging;
 
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Application;
 
-/// <summary>The read only operations: the image list, the server listing, the usage figures and the connection test. None of them changes the platform.</summary>
+/// <summary>
+/// The read only operations: the image list, the server listing, the usage figures and the connection test. None of
+/// them changes the platform.
+/// </summary>
 public sealed class ProxmoxReports
 {
     /// <summary>How many servers one page of the listing holds.</summary>
@@ -46,7 +49,8 @@ public sealed class ProxmoxReports
     /// <param name="plansText">The text of the plans setting, or <see langword="null"/> when none is saved.</param>
     /// <param name="time">The clock the usage figures are stamped with.</param>
     /// <param name="logger">Structured logger.</param>
-    public ProxmoxReports(IProxmoxApi api, ProxmoxInventory inventory, string? plansText, TimeProvider time, ILogger logger)
+    public ProxmoxReports(IProxmoxApi api, ProxmoxInventory inventory, string? plansText, TimeProvider time,
+        ILogger logger)
     {
         _api = api;
         _inventory = inventory;
@@ -58,7 +62,8 @@ public sealed class ProxmoxReports
     /// <summary>Lists the templates a server can be created or rebuilt from.</summary>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>Every template once, in id order; an empty list when the cluster has none.</returns>
-    public async Task<ValueResult<IReadOnlyList<VirtualServerImage>, PanelRefusalReason>> ListImagesAsync(CancellationToken ct)
+    public async Task<ValueResult<IReadOnlyList<VirtualServerImage>, PanelRefusalReason>> ListImagesAsync(
+        CancellationToken ct)
     {
         var machines = await _api.ListMachinesAsync(ct);
         var images = machines
@@ -69,8 +74,12 @@ public sealed class ProxmoxReports
         return ValueResult<IReadOnlyList<VirtualServerImage>, PanelRefusalReason>.Done(images);
     }
 
-    /// <summary>Lists one page of the machines the cluster holds, so the host can reconcile its services against them.</summary>
-    /// <param name="cursor">The id of the last machine of the previous page, or <see langword="null"/> for the first page.</param>
+    /// <summary>
+    /// Lists one page of the machines the cluster holds, so the host can reconcile its services against them.
+    /// </summary>
+    /// <param name="cursor">
+    /// The id of the last machine of the previous page, or <see langword="null"/> for the first page.
+    /// </param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>A page in id order, or a refusal for a cursor that is not an id.</returns>
     /// <exception cref="FormatException">The plans setting is malformed.</exception>
@@ -102,11 +111,15 @@ public sealed class ProxmoxReports
         return PanelAccountListResult.Page(accounts, next);
     }
 
-    /// <summary>Reads the power state and the figures of a server. Traffic is not reported: the platform keeps a counter since the start, not one per accounting period.</summary>
+    /// <summary>
+    /// Reads the power state and the figures of a server. Traffic is not reported: the platform keeps a counter since
+    /// the start, not one per accounting period.
+    /// </summary>
     /// <param name="service">The service and the reference of its machine.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The figures, or <c>NotFound</c>.</returns>
-    public async Task<ValueResult<VirtualServerUsage, PanelRefusalReason>> GetUsageAsync(PanelService service, CancellationToken ct)
+    public async Task<ValueResult<VirtualServerUsage, PanelRefusalReason>> GetUsageAsync(PanelService service,
+        CancellationToken ct)
     {
         var server = await _inventory.FindOwnedAsync(service, ct);
         if (server is null)
@@ -129,12 +142,17 @@ public sealed class ProxmoxReports
     }
 
     /// <summary>
-    /// Checks that the token is accepted and the platform answers like Proxmox VE. It answers instead of throwing, whatever
+    /// Checks that the token is accepted and the platform answers like Proxmox VE. It answers instead of throwing,
+    /// whatever
     /// the platform does, because finding out that it cannot be reached is its purpose.
     /// </summary>
     /// <param name="serverId">The host's id of the server, for the log line.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Connected with the version and the number of servers, a refused token as <see cref="PanelConnectionOutcome.AuthenticationFailed"/>, or anything else as <see cref="PanelConnectionOutcome.Unreachable"/>.</returns>
+    /// <returns>
+    /// Connected with the version and the number of servers, a refused token as
+    /// <see cref="PanelConnectionOutcome.AuthenticationFailed"/>, or anything else as
+    /// <see cref="PanelConnectionOutcome.Unreachable"/>.
+    /// </returns>
     public async Task<PanelConnectionTestResult> TestAsync(int serverId, CancellationToken ct)
     {
         try
@@ -150,7 +168,8 @@ public sealed class ProxmoxReports
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             // Only the exception type is logged: its text could name the address that was refused.
-            _logger.LogWarning("Proxmox VE connection test failed for server {ServerId} ({ErrorType}).", serverId, ex.GetType().Name);
+            _logger.LogWarning("Proxmox VE connection test failed for server {ServerId} ({ErrorType}).", serverId,
+                ex.GetType().Name);
             return PanelConnectionTestResult.Failed(PanelConnectionOutcome.Unreachable);
         }
     }
@@ -163,7 +182,10 @@ public sealed class ProxmoxReports
         return string.IsNullOrWhiteSpace(machine.Name) ? ProxmoxVmIds.Format(machine.Vmid) : machine.Name;
     }
 
-    /// <summary>Picks the power state the host sees. A suspended server is reported as such whatever its machine does, and a locked one is still being made or changed.</summary>
+    /// <summary>
+    /// Picks the power state the host sees. A suspended server is reported as such whatever its machine does, and a
+    /// locked one is still being made or changed.
+    /// </summary>
     /// <param name="server">The machine and its configuration.</param>
     /// <param name="status">The live figures.</param>
     /// <returns>The state, or <see langword="null"/> when the platform reports one the host has no word for.</returns>

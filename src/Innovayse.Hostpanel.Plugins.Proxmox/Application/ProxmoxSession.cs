@@ -4,7 +4,8 @@ using Microsoft.Extensions.Logging;
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Application;
 
 /// <summary>
-/// Everything the plugin can do on one Proxmox VE cluster, wired to one client. The host sends the server with every call
+/// Everything the plugin can do on one Proxmox VE cluster, wired to one client. The host sends the server with every
+/// call
 /// and the plugin keeps no state, so a session lives for one call.
 /// </summary>
 public sealed class ProxmoxSession

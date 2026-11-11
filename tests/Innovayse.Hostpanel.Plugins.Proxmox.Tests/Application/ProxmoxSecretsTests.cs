@@ -3,7 +3,9 @@ using Innovayse.Hostpanel.Plugins.Proxmox.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Tests.Application;
 
-/// <summary>The token secret and the root passwords never reach a log line, an exception message, a result or an address.</summary>
+/// <summary>
+/// The token secret and the root passwords never reach a log line, an exception message, a result or an address.
+/// </summary>
 public sealed class ProxmoxSecretsTests
 {
     /// <summary>The password the reset test sends; synthetic.</summary>
@@ -12,12 +14,16 @@ public sealed class ProxmoxSecretsTests
     /// <summary>Gets the harness the test runs on.</summary>
     private ProviderHarness Harness { get; } = new();
 
-    /// <summary>After a whole life of a server, no log line and no address holds a secret, and only the form bodies carry the passwords.</summary>
+    /// <summary>
+    /// After a whole life of a server, no log line and no address holds a secret, and only the form bodies carry the
+    /// passwords.
+    /// </summary>
     [Fact]
     public async Task WholeLife_LeavesNoSecretInLogsOrAddresses()
     {
         var created = await Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None);
-        await Harness.Provider.ResetRootPasswordAsync(new PanelChangePasswordContext(ProviderHarness.Server(), ProviderHarness.Service(100), NewPassword), CancellationToken.None);
+        await Harness.Provider.ResetRootPasswordAsync(new PanelChangePasswordContext(ProviderHarness.Server(),
+            ProviderHarness.Service(100), NewPassword), CancellationToken.None);
         await Harness.Provider.RebuildServerAsync(ProviderHarness.Rebuild(100), CancellationToken.None);
         Harness.Cluster.ForcedStatus = 403;
         await Harness.Provider.StartServerAsync(ProviderHarness.Account(100), CancellationToken.None);
@@ -26,7 +32,8 @@ public sealed class ProxmoxSecretsTests
         foreach (var secret in new[] { ProviderHarness.TokenSecret, ProviderHarness.RootPassword, NewPassword })
         {
             Assert.DoesNotContain(secret, text, StringComparison.Ordinal);
-            Assert.All(Harness.Cluster.Requests, request => Assert.DoesNotContain(Uri.EscapeDataString(secret), request.Address, StringComparison.Ordinal));
+            Assert.All(Harness.Cluster.Requests, request
+                => Assert.DoesNotContain(Uri.EscapeDataString(secret), request.Address, StringComparison.Ordinal));
         }
     }
 
@@ -47,7 +54,9 @@ public sealed class ProxmoxSecretsTests
     {
         Harness.Cluster.ForcedStatus = 500;
 
-        var exception = await Record.ExceptionAsync(() => Harness.Provider.ResetRootPasswordAsync(new PanelChangePasswordContext(ProviderHarness.Server(), ProviderHarness.Service(100), NewPassword), CancellationToken.None));
+        var exception = await Record.ExceptionAsync(()
+            => Harness.Provider.ResetRootPasswordAsync(new PanelChangePasswordContext(ProviderHarness.Server(),
+                ProviderHarness.Service(100), NewPassword), CancellationToken.None));
 
         Assert.NotNull(exception);
         Assert.DoesNotContain(NewPassword, exception.ToString(), StringComparison.Ordinal);

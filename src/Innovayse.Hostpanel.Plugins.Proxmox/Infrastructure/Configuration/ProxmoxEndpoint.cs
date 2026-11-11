@@ -4,8 +4,10 @@ using Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure.Configuration;
 
 /// <summary>
-/// Where one Proxmox VE cluster answers and the API token the plugin signs its requests with. The server's user name holds
-/// the full token id (<c>user@realm!tokenid</c>) and its API token holds the secret; both go in one authorization header.
+/// Where one Proxmox VE cluster answers and the API token the plugin signs its requests with. The server's user name
+/// holds
+/// the full token id (<c>user@realm!tokenid</c>) and its API token holds the secret; both go in one authorization
+/// header.
 /// The secret is kept private, never appears in <see cref="ToString"/> and never goes into an address.
 /// </summary>
 public sealed class ProxmoxEndpoint
@@ -16,13 +18,17 @@ public sealed class ProxmoxEndpoint
     /// <summary>The scheme of an address on a server whose saved setting is plain HTTP.</summary>
     private const string PlainScheme = "http";
 
-    /// <summary>The path every call of the JSON API sits under; it ends in a slash so a relative path joins to it.</summary>
+    /// <summary>
+    /// The path every call of the JSON API sits under; it ends in a slash so a relative path joins to it.
+    /// </summary>
     private const string ApiPath = "/api2/json/";
 
     /// <summary>The name of the header the token travels in.</summary>
     private const string AuthorizationHeader = "Authorization";
 
-    /// <summary>The start of the header value; Proxmox VE reads <c>PVEAPIToken=id=secret</c> with no space after the scheme.</summary>
+    /// <summary>
+    /// The start of the header value; Proxmox VE reads <c>PVEAPIToken=id=secret</c> with no space after the scheme.
+    /// </summary>
     private const string TokenPrefix = "PVEAPIToken=";
 
     /// <summary>The character between the token id and the secret.</summary>
@@ -37,7 +43,9 @@ public sealed class ProxmoxEndpoint
     /// <summary>The message of a header the request refused to carry; it names nothing of the token.</summary>
     private const string HeaderRefusedMessage = "The authorization header could not be added to the request.";
 
-    /// <summary>The complete header value, secret included; kept private so only <see cref="Authorize"/> reads it.</summary>
+    /// <summary>
+    /// The complete header value, secret included; kept private so only <see cref="Authorize"/> reads it.
+    /// </summary>
     private readonly string _authorization;
 
     /// <summary>Initializes the endpoint.</summary>
@@ -53,8 +61,13 @@ public sealed class ProxmoxEndpoint
     public Uri BaseAddress { get; }
 
     /// <summary>Builds the endpoint of a server the host saved.</summary>
-    /// <param name="server">The server: host name, optional port, the HTTPS setting, the token id in the user name and the secret in the API token.</param>
-    /// <returns>The endpoint, or <see langword="null"/> when the host name, the port, the token id or the secret cannot be used.</returns>
+    /// <param name="server">
+    /// The server: host name, optional port, the HTTPS setting, the token id in the user name and the secret in the API
+    /// token.
+    /// </param>
+    /// <returns>
+    /// The endpoint, or <see langword="null"/> when the host name, the port, the token id or the secret cannot be used.
+    /// </returns>
     public static ProxmoxEndpoint? TryCreate(PanelServerConnection server)
     {
         if (!IsTokenId(server.Username) || !IsSecret(server.ApiToken))
@@ -80,7 +93,9 @@ public sealed class ProxmoxEndpoint
 
     /// <summary>Builds the address of a call.</summary>
     /// <param name="relativePath">The path below the API root, with every segment already escaped.</param>
-    /// <param name="query">The query arguments, holding every name and value in clear text; empty for none. Never a secret.</param>
+    /// <param name="query">
+    /// The query arguments, holding every name and value in clear text; empty for none. Never a secret.
+    /// </param>
     /// <returns>The absolute address with the arguments escaped.</returns>
     public Uri BuildUri(string relativePath, IEnumerable<KeyValuePair<string, string>> query)
     {
@@ -101,16 +116,23 @@ public sealed class ProxmoxEndpoint
         }
     }
 
-    /// <summary>Describes the endpoint without its secret, so a log line or a failed assertion cannot leak it.</summary>
+    /// <summary>
+    /// Describes the endpoint without its secret, so a log line or a failed assertion cannot leak it.
+    /// </summary>
     /// <returns>The description.</returns>
     public override string ToString()
     {
         return $"ProxmoxEndpoint {{ BaseAddress = {BaseAddress}, Authorization = *** }}";
     }
 
-    /// <summary>Tells whether a text can be a token id: a user, a realm and a token name, with nothing that would break the header.</summary>
+    /// <summary>
+    /// Tells whether a text can be a token id: a user, a realm and a token name, with nothing that would break the
+    /// header.
+    /// </summary>
     /// <param name="tokenId">The saved user name, or <see langword="null"/>.</param>
-    /// <returns><see langword="true"/> for <c>user@realm!name</c> with no white space, control character or equals sign.</returns>
+    /// <returns>
+    /// <see langword="true"/> for <c>user@realm!name</c> with no white space, control character or equals sign.
+    /// </returns>
     private static bool IsTokenId(string? tokenId)
     {
         if (string.IsNullOrWhiteSpace(tokenId))
@@ -125,14 +147,18 @@ public sealed class ProxmoxEndpoint
             return false;
         }
 
-        return tokenId.All(character => !char.IsWhiteSpace(character) && !char.IsControl(character) && character != SecretSeparator);
+        return tokenId.All(character => !char.IsWhiteSpace(character) && !char.IsControl(character)
+            && character != SecretSeparator);
     }
 
-    /// <summary>Tells whether a text can be a token secret: it is not empty and holds no white space or control character.</summary>
+    /// <summary>
+    /// Tells whether a text can be a token secret: it is not empty and holds no white space or control character.
+    /// </summary>
     /// <param name="secret">The saved API token, or <see langword="null"/>.</param>
     /// <returns><see langword="true"/> when the secret can travel in a header.</returns>
     private static bool IsSecret(string? secret)
     {
-        return !string.IsNullOrEmpty(secret) && secret.All(character => !char.IsWhiteSpace(character) && !char.IsControl(character));
+        return !string.IsNullOrEmpty(secret)
+            && secret.All(character => !char.IsWhiteSpace(character) && !char.IsControl(character));
     }
 }

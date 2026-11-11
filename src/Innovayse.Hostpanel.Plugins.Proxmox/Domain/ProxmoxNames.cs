@@ -9,7 +9,10 @@ public static class ProxmoxNames
     /// <summary>The character allowed between letters and digits.</summary>
     private const char Hyphen = '-';
 
-    /// <summary>Tells whether a name can be a machine name: letters, digits and hyphens, starting and ending with a letter or a digit.</summary>
+    /// <summary>
+    /// Tells whether a name can be a machine name: letters, digits and hyphens, starting and ending with a letter or a
+    /// digit.
+    /// </summary>
     /// <param name="name">The name, or <see langword="null"/>.</param>
     /// <returns><see langword="true"/> when the name is acceptable.</returns>
     public static bool IsValid(string? name)

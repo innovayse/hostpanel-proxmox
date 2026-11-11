@@ -5,7 +5,10 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 /// <param name="Config">The machine's configuration.</param>
 public sealed record ProxmoxServer(ProxmoxVm Vm, ProxmoxVmConfig Config)
 {
-    /// <summary>Gets a value indicating whether the plugin finished making the machine, which is when it carries the managed tag.</summary>
+    /// <summary>
+    /// Gets a value indicating whether the plugin finished making the machine, which is when it carries the managed
+    /// tag.
+    /// </summary>
     public bool IsReady => ProxmoxTags.Contains(Config.Tags, ProxmoxMarkers.ManagedTag);
 
     /// <summary>Gets a value indicating whether the host has the server suspended.</summary>

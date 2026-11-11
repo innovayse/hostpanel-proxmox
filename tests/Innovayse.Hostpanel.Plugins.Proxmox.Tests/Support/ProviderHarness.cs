@@ -7,8 +7,10 @@ using Microsoft.Extensions.Configuration;
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Tests.Support;
 
 /// <summary>
-/// The provider wired the way the host wires it, with the real classes and only the outside faked: a fake cluster behind a
-/// fake transport, a recording logger and a clock that moves only when the plugin waits. It also builds the contexts the
+/// The provider wired the way the host wires it, with the real classes and only the outside faked: a fake cluster
+/// behind a
+/// fake transport, a recording logger and a clock that moves only when the plugin waits. It also builds the contexts
+/// the
 /// tests send.
 /// </summary>
 internal sealed class ProviderHarness
@@ -71,7 +73,8 @@ internal sealed class ProviderHarness
     /// <returns>The server connection.</returns>
     public static PanelServerConnection Server()
     {
-        return new PanelServerConnection(7, "pve-test", "pve.example.test", null, null, true, TokenId, null, TokenSecret);
+        return new PanelServerConnection(7, "pve-test", "pve.example.test", null, null, true, TokenId, null,
+            TokenSecret);
     }
 
     /// <summary>Builds the service of a machine.</summary>
@@ -96,7 +99,8 @@ internal sealed class ProviderHarness
     /// <param name="imageId">The id of the template.</param>
     /// <param name="sshPublicKey">The public key to authorize, or <see langword="null"/> for none.</param>
     /// <returns>The create context, for a service that has no reference yet.</returns>
-    public static VirtualServerCreateContext Create(string name = "web-01", string plan = "starter", string imageId = "9000", string? sshPublicKey = null)
+    public static VirtualServerCreateContext Create(string name = "web-01", string plan = "starter",
+        string imageId = "9000", string? sshPublicKey = null)
     {
         return new VirtualServerCreateContext(
             Server(),

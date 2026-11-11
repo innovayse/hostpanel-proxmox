@@ -23,7 +23,9 @@ public sealed record ProxmoxConfigChange(
     /// <summary>The text printed in place of the password.</summary>
     private const string Masked = "***";
 
-    /// <summary>Prints the record without its secret member, so the generated <c>ToString</c> never reveals it.</summary>
+    /// <summary>
+    /// Prints the record without its secret member, so the generated <c>ToString</c> never reveals it.
+    /// </summary>
     /// <param name="builder">The builder the generated <c>ToString</c> is assembling.</param>
     /// <returns>Always <see langword="true"/>: members are written.</returns>
     private bool PrintMembers(StringBuilder builder)

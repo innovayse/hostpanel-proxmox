@@ -5,7 +5,9 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Tests.Domain;
 /// <summary>The plans setting.</summary>
 public sealed class ProxmoxPlanCatalogueTests
 {
-    /// <summary>Plans are read in order, blank lines and carriage returns are ignored, and sizes are converted.</summary>
+    /// <summary>
+    /// Plans are read in order, blank lines and carriage returns are ignored, and sizes are converted.
+    /// </summary>
     [Fact]
     public void Parse_ReadsPlansInOrder()
     {
@@ -42,7 +44,10 @@ public sealed class ProxmoxPlanCatalogueTests
         Assert.Equal($"The plans setting is malformed at line {line}.", exception.Message);
     }
 
-    /// <summary>A machine fits a plan on equal processors and memory and at least its disk; the largest disk wins, and a tie names nothing.</summary>
+    /// <summary>
+    /// A machine fits a plan on equal processors and memory and at least its disk; the largest disk wins, and a tie
+    /// names nothing.
+    /// </summary>
     [Fact]
     public void Match_PicksTheBestFittingPlan()
     {

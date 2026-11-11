@@ -2,7 +2,10 @@ using Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure.Configuration;
 
-/// <summary>The paths of the Proxmox VE JSON API the plugin calls, below the API root. A node name and a task id are escaped here, once.</summary>
+/// <summary>
+/// The paths of the Proxmox VE JSON API the plugin calls, below the API root. A node name and a task id are escaped
+/// here, once.
+/// </summary>
 internal static class ProxmoxPaths
 {
     /// <summary>The path of the version read.</summary>

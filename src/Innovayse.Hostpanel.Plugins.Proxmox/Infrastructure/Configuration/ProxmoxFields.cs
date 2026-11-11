@@ -1,6 +1,9 @@
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure.Configuration;
 
-/// <summary>The names and values of the Proxmox VE JSON API: members of an answer, parameters of a call and the words of a status.</summary>
+/// <summary>
+/// The names and values of the Proxmox VE JSON API: members of an answer, parameters of a call and the words of a
+/// status.
+/// </summary>
 internal static class ProxmoxFields
 {
     /// <summary>The member of every answer that holds the data.</summary>
@@ -48,10 +51,14 @@ internal static class ProxmoxFields
     /// <summary>The member of a configuration that holds the description.</summary>
     public const string Description = "description";
 
-    /// <summary>The member of a configuration that holds the lock, which is present while the platform works on the machine.</summary>
+    /// <summary>
+    /// The member of a configuration that holds the lock, which is present while the platform works on the machine.
+    /// </summary>
     public const string Lock = "lock";
 
-    /// <summary>The member of a configuration, and the parameter of a change, that holds the number of processors.</summary>
+    /// <summary>
+    /// The member of a configuration, and the parameter of a change, that holds the number of processors.
+    /// </summary>
     public const string Cores = "cores";
 
     /// <summary>The member of a configuration, and the parameter of a change, that holds the memory in MiB.</summary>
@@ -105,7 +112,9 @@ internal static class ProxmoxFields
     /// <summary>The parameter of a shutdown or restart that holds how many seconds to wait for the guest.</summary>
     public const string Timeout = "timeout";
 
-    /// <summary>The parameter of a shutdown that powers the machine off when the guest does not shut down in time.</summary>
+    /// <summary>
+    /// The parameter of a shutdown that powers the machine off when the guest does not shut down in time.
+    /// </summary>
     public const string ForceStop = "forceStop";
 
     /// <summary>The parameter of a delete that removes the machine from backup jobs and replication too.</summary>
@@ -117,7 +126,9 @@ internal static class ProxmoxFields
     /// <summary>The value of a switch that is on.</summary>
     public const string On = "1";
 
-    /// <summary>The seconds a shutdown and a restart wait for the guest; the plugin's own wait for the task is longer.</summary>
+    /// <summary>
+    /// The seconds a shutdown and a restart wait for the guest; the plugin's own wait for the task is longer.
+    /// </summary>
     public const string GuestTimeoutSeconds = "30";
 
     /// <summary>The unit letter of a disk size in GiB.</summary>

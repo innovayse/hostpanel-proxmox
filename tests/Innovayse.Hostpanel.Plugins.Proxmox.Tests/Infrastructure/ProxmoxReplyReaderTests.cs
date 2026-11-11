@@ -6,11 +6,14 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Tests.Infrastructure;
 /// <summary>The one place the shape of a Proxmox VE answer is known.</summary>
 public sealed class ProxmoxReplyReaderTests
 {
-    /// <summary>An object is flattened to its scalar members; numbers keep their digits and nested members are left out.</summary>
+    /// <summary>
+    /// An object is flattened to its scalar members; numbers keep their digits and nested members are left out.
+    /// </summary>
     [Fact]
     public void Read_Object_FlattensScalars()
     {
-        var reply = ProxmoxReplyReader.Read("op", 200, "{\"data\":{\"a\":\"x\",\"b\":2,\"c\":0.25,\"d\":true,\"e\":{\"f\":1},\"g\":null}}");
+        var reply = ProxmoxReplyReader.Read("op", 200,
+            "{\"data\":{\"a\":\"x\",\"b\":2,\"c\":0.25,\"d\":true,\"e\":{\"f\":1},\"g\":null}}");
 
         var wire = reply.Object;
         Assert.NotNull(wire);
@@ -44,11 +47,14 @@ public sealed class ProxmoxReplyReaderTests
         Assert.Empty(empty.Items);
     }
 
-    /// <summary>A figure written with a fraction is a whole number when the fraction is zero, and not otherwise.</summary>
+    /// <summary>
+    /// A figure written with a fraction is a whole number when the fraction is zero, and not otherwise.
+    /// </summary>
     [Fact]
     public void Long_FractionFigures_AreReadStrictly()
     {
-        var wire = ProxmoxReplyReader.Read("op", 200, "{\"data\":{\"a\":2.0,\"b\":2.5,\"c\":\"abc\",\"d\":99999999999}}").Object;
+        var wire = ProxmoxReplyReader.Read("op", 200,
+            "{\"data\":{\"a\":2.0,\"b\":2.5,\"c\":\"abc\",\"d\":99999999999}}").Object;
 
         Assert.Equal(2L, wire?.Long("a"));
         Assert.Null(wire?.Long("b"));
@@ -56,7 +62,9 @@ public sealed class ProxmoxReplyReaderTests
         Assert.Null(wire?.Integer("d"));
     }
 
-    /// <summary>A body that is not an object with a data member is a failure whose message holds none of the body.</summary>
+    /// <summary>
+    /// A body that is not an object with a data member is a failure whose message holds none of the body.
+    /// </summary>
     /// <param name="body">The body.</param>
     [Theory]
     [InlineData("")]
