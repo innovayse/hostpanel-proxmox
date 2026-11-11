@@ -84,7 +84,7 @@ public sealed partial class PluginListingTests
         var paths = PathDataPattern().Matches(svg)
             .Select(match => Collapse(match.Groups[1].Value));
         var bytes = Encoding.UTF8.GetBytes(string.Join(PathSeparator, paths));
-        return Convert.ToHexStringLower(SHA256.HashData(bytes));
+        return Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
     }
 
     /// <summary>The manifest lists one to ten tags, each well formed, none twice.</summary>
