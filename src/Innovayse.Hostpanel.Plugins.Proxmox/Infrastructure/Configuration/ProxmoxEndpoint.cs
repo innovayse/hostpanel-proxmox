@@ -1,4 +1,5 @@
 using System.Globalization;
+using Hostpanel.Sdk.Plugins.Diagnostics;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 
@@ -32,7 +33,7 @@ internal sealed class ProxmoxEndpoint
     private const string QueryPairSeparator = "=";
 
     /// <summary>The description of the endpoint for a log line; the token is never part of it.</summary>
-    private const string DescriptionFormat = "ProxmoxEndpoint {{ BaseAddress = {0}, Authorization = *** }}";
+    private const string DescriptionFormat = "ProxmoxEndpoint {{ BaseAddress = {0}, Authorization = {1} }}";
 
     /// <summary>The name of the header the token travels in.</summary>
     private const string AuthorizationHeader = "Authorization";
@@ -134,7 +135,7 @@ internal sealed class ProxmoxEndpoint
     /// <returns>The description.</returns>
     public override string ToString()
     {
-        return string.Format(CultureInfo.InvariantCulture, DescriptionFormat, BaseAddress);
+        return string.Format(CultureInfo.InvariantCulture, DescriptionFormat, BaseAddress, SecretMask.Text);
     }
 
     /// <summary>

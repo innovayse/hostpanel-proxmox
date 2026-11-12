@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Http;
 using Innovayse.Hostpanel.Plugins.Proxmox.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 using Innovayse.Hostpanel.Plugins.Proxmox.Domain.Enums;
@@ -30,8 +32,14 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
     /// </summary>
     internal const int MaxReplyBytes = 4 * 1024 * 1024;
 
-    /// <summary>How many bytes are read from the answer at a time.</summary>
-    private const int ReadChunkBytes = 8192;
+    /// <summary>How long the wait for the headers of an answer may take.</summary>
+    internal static readonly TimeSpan HeadersTimeout = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// How long reading the body of an answer may take, counted from the moment the headers arrived. Nothing else
+    /// bounds a body that stops arriving.
+    /// </summary>
+    internal static readonly TimeSpan BodyTimeout = TimeSpan.FromSeconds(60);
 
     /// <summary>The client from the host's transport; the host owns its connection pool.</summary>
     private readonly HttpClient _http;
@@ -39,13 +47,18 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
     /// <summary>Where the cluster answers and the token the requests are signed with.</summary>
     private readonly ProxmoxEndpoint _endpoint;
 
+    /// <summary>Sends the requests and reads the bodies, with the deadlines running on its clock.</summary>
+    private readonly PluginHttp _pluginHttp;
+
     /// <summary>Initializes the client.</summary>
     /// <param name="http">The client created by the host's transport for this operation.</param>
     /// <param name="endpoint">Where the cluster answers and the token to sign with.</param>
-    public ProxmoxApiClient(HttpClient http, ProxmoxEndpoint endpoint)
+    /// <param name="pluginHttp">Sends the requests and reads the bodies.</param>
+    public ProxmoxApiClient(HttpClient http, ProxmoxEndpoint endpoint, PluginHttp pluginHttp)
     {
         _http = http;
         _endpoint = endpoint;
+        _pluginHttp = pluginHttp;
     }
 
     /// <inheritdoc/>
@@ -364,7 +377,9 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The data of the answer.</returns>
     /// <exception cref="ProxmoxAccessDeniedException">The platform answered 401 or 403.</exception>
-    /// <exception cref="ProxmoxUnreachableException">The platform gave no answer.</exception>
+    /// <exception cref="ProxmoxUnreachableException">
+    /// The platform gave no answer: the connection failed or timed out, or the answer came from another address.
+    /// </exception>
     /// <exception cref="ProxmoxApiException">
     /// The platform answered another status that is not a success, or something that is not its JSON API.
     /// </exception>
@@ -382,101 +397,32 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
             message.Content = new FormUrlEncodedContent(call.Arguments);
         }
 
-        using var response = await TransmitAsync(message, call.Operation, ct);
-        var status = (int)response.StatusCode;
-        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-        {
-            throw new ProxmoxAccessDeniedException();
-        }
-
-        if (!response.IsSuccessStatusCode)
-        {
-            throw new ProxmoxApiException(call.Operation, status, ProxmoxProblems.UnexpectedStatus);
-        }
-
-        var body = await ReadBoundedAsync(response.Content, call.Operation, ct);
-        return ProxmoxReplyReader.Read(call.Operation, status, body);
-    }
-
-    /// <summary>Sends a request on the host's client and waits for the head of the answer.</summary>
-    /// <param name="message">The request.</param>
-    /// <param name="operation">The name of the call, for the failure message.</param>
-    /// <param name="ct">Cancellation token.</param>
-    /// <returns>The response, whose body has not been read.</returns>
-    /// <exception cref="ProxmoxUnreachableException">The connection failed or timed out.</exception>
-    private async Task<HttpResponseMessage> TransmitAsync(
-        HttpRequestMessage message,
-        string operation,
-        CancellationToken ct)
-    {
         try
         {
-            return await _http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, ct);
-        }
-        catch (Exception ex) when (IsNoAnswer(ex, ct))
-        {
-            // The transport's own text can name the host and the port: it is dropped, with no inner exception.
-            throw new ProxmoxUnreachableException(operation);
-        }
-    }
+            using var response = await _pluginHttp.SendAsync(_http, message, HeadersTimeout, ct);
 
-    /// <summary>
-    /// Tells whether a failure while sending a request or reading its answer means the cluster gave no answer: the
-    /// connection failed, broke or timed out. A call the caller cancelled is not one.
-    /// </summary>
-    /// <param name="failure">The exception that was thrown.</param>
-    /// <param name="ct">The cancellation token of the call.</param>
-    /// <returns><see langword="true"/> when the exception is a lost connection and not a cancellation.</returns>
-    private static bool IsNoAnswer(Exception failure, CancellationToken ct)
-    {
-        return failure is HttpRequestException or IOException
-            || (failure is TaskCanceledException && !ct.IsCancellationRequested);
-    }
-
-    /// <summary>
-    /// Reads an answer body up to <see cref="MaxReplyBytes"/>. The declared length is checked first, and the read
-    /// itself counts the bytes, so an answer that declares no length is stopped at the same limit.
-    /// </summary>
-    /// <param name="content">The content of the response, whose headers have been read and whose body has not.</param>
-    /// <param name="operation">The name of the call, for the failure message.</param>
-    /// <param name="ct">Cancellation token.</param>
-    /// <returns>The body as text.</returns>
-    /// <exception cref="ProxmoxReplyTooLargeException">The body is larger than <see cref="MaxReplyBytes"/>.</exception>
-    /// <exception cref="ProxmoxUnreachableException">The connection failed while the body was read.</exception>
-    private static async Task<string> ReadBoundedAsync(HttpContent content, string operation, CancellationToken ct)
-    {
-        if (content.Headers.ContentLength > MaxReplyBytes)
-        {
-            throw new ProxmoxReplyTooLargeException(MaxReplyBytes);
-        }
-
-        try
-        {
-            await using var stream = await content.ReadAsStreamAsync(ct);
-            using var buffer = new MemoryStream();
-            var chunk = new byte[ReadChunkBytes];
-            while (true)
+            // An answer from another address is not the cluster's, and its body is not read.
+            PluginHttp.EnsureFinalHost(response, _endpoint.BaseAddress);
+            var status = (int)response.StatusCode;
+            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
             {
-                var read = await stream.ReadAsync(chunk, ct);
-                if (read == 0)
-                {
-                    break;
-                }
-
-                if (buffer.Length + read > MaxReplyBytes)
-                {
-                    throw new ProxmoxReplyTooLargeException(MaxReplyBytes);
-                }
-
-                buffer.Write(chunk, 0, read);
+                throw new ProxmoxAccessDeniedException();
             }
 
-            return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new ProxmoxApiException(call.Operation, status, ProxmoxProblems.UnexpectedStatus);
+            }
+
+            var body = await _pluginHttp.ReadBoundedAsync(response, MaxReplyBytes, BodyTimeout, ct);
+            return ProxmoxReplyReader.Read(call.Operation, status, Encoding.UTF8.GetString(body));
         }
-        catch (Exception ex) when (IsNoAnswer(ex, ct))
+        catch (PluginHttpException fault)
         {
-            // The same rule as for a request that gets no head of an answer: the cut off body is dropped unread.
-            throw new ProxmoxUnreachableException(operation);
+            // The text of the fault can name the host and the port: it is dropped, with no inner exception.
+            throw fault.Fault == PluginHttpFault.TooLarge
+                ? new ProxmoxReplyTooLargeException(MaxReplyBytes)
+                : new ProxmoxUnreachableException(call.Operation);
         }
     }
 }

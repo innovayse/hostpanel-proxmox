@@ -1,5 +1,6 @@
 using Hostpanel.Sdk.Base;
 using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Hostpanel.Sdk.Plugins.Results;
 using Hostpanel.Sdk.Plugins.VirtualServers;
@@ -38,6 +39,12 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
 
     /// <summary>How often to read and how long to wait for a task or a lock.</summary>
     private readonly ProxmoxTiming _timing;
+
+    /// <summary>
+    /// Sends the requests and reads the bodies. Its deadlines are real time, never the clock of the waits above, which
+    /// a test steps.
+    /// </summary>
+    private readonly PluginHttp _pluginHttp = new(TimeProvider.System);
 
     /// <summary>Initializes the provider; called by the plugin activator through its one public constructor.</summary>
     /// <param name="configuration">
@@ -293,7 +300,8 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
             return null;
         }
 
-        var api = new ProxmoxApiClient(_transport.CreateClient(), endpoint);
+        // The client is created for the server, so the operator's setting for a self signed certificate applies.
+        var api = new ProxmoxApiClient(_transport.CreateClient(server), endpoint, _pluginHttp);
         return new ProxmoxSession(api, PlansText(), _time, _timing, Logger);
     }
 

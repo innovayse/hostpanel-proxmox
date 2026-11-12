@@ -1,4 +1,5 @@
 using System.Text;
+using Hostpanel.Sdk.Plugins.Diagnostics;
 
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 
@@ -20,9 +21,6 @@ internal sealed record ProxmoxConfigChange(
     string? CloudInitPassword = null,
     string? SshPublicKey = null)
 {
-    /// <summary>The text printed in place of the password.</summary>
-    private const string Masked = "***";
-
     /// <summary>The text printed for a member that is not set.</summary>
     private const string NullText = "null";
 
@@ -44,7 +42,7 @@ internal sealed record ProxmoxConfigChange(
         builder.Append(MemberSeparator).Append(nameof(Tags)).Append(Assign).Append(Tags);
         builder.Append(MemberSeparator).Append(nameof(CloudInitUser)).Append(Assign).Append(CloudInitUser);
         builder.Append(MemberSeparator).Append(nameof(CloudInitPassword)).Append(Assign);
-        builder.Append(CloudInitPassword is null ? NullText : Masked);
+        builder.Append(CloudInitPassword is null ? NullText : SecretMask.Text);
         builder.Append(MemberSeparator).Append(nameof(SshPublicKey)).Append(Assign).Append(SshPublicKey);
         return true;
     }
