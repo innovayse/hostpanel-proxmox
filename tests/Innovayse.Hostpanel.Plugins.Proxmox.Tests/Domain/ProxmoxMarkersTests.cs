@@ -48,8 +48,7 @@ public sealed class ProxmoxMarkersTests
         var description = ProxmoxMarkers.Description(41, sizing);
 
         Assert.Equal(
-            "Managed by Hostpanel, service 41
-Size at the last rebuild: cores=2 memory=4096 disk=85899345920",
+            "Managed by Hostpanel, service 41\nSize at the last rebuild: cores=2 memory=4096 disk=85899345920",
             description);
         Assert.Equal(sizing, ProxmoxMarkers.RecordedSizing(description));
         Assert.True(ProxmoxMarkers.IsOwnedBy(description, 41));
