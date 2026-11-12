@@ -394,7 +394,7 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
             throw new ProxmoxApiException(call.Operation, status, ProxmoxProblems.UnexpectedStatus);
         }
 
-        var body = await ReadBoundedAsync(response.Content, ct);
+        var body = await ReadBoundedAsync(response.Content, call.Operation, ct);
         return ProxmoxReplyReader.Read(call.Operation, status, body);
     }
 
@@ -413,8 +413,7 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
         {
             return await _http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, ct);
         }
-        catch (Exception ex) when (ex is HttpRequestException
-            || (ex is TaskCanceledException && !ct.IsCancellationRequested))
+        catch (Exception ex) when (IsNoAnswer(ex, ct))
         {
             // The transport's own text can name the host and the port: it is dropped, with no inner exception.
             throw new ProxmoxUnreachableException(operation);
@@ -422,39 +421,62 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
     }
 
     /// <summary>
+    /// Tells whether a failure while sending a request or reading its answer means the cluster gave no answer: the
+    /// connection failed, broke or timed out. A call the caller cancelled is not one.
+    /// </summary>
+    /// <param name="failure">The exception that was thrown.</param>
+    /// <param name="ct">The cancellation token of the call.</param>
+    /// <returns><see langword="true"/> when the exception is a lost connection and not a cancellation.</returns>
+    private static bool IsNoAnswer(Exception failure, CancellationToken ct)
+    {
+        return failure is HttpRequestException or IOException
+            || (failure is TaskCanceledException && !ct.IsCancellationRequested);
+    }
+
+    /// <summary>
     /// Reads an answer body up to <see cref="MaxReplyBytes"/>. The declared length is checked first, and the read
     /// itself counts the bytes, so an answer that declares no length is stopped at the same limit.
     /// </summary>
     /// <param name="content">The content of the response, whose headers have been read and whose body has not.</param>
+    /// <param name="operation">The name of the call, for the failure message.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The body as text.</returns>
     /// <exception cref="ProxmoxReplyTooLargeException">The body is larger than <see cref="MaxReplyBytes"/>.</exception>
-    private static async Task<string> ReadBoundedAsync(HttpContent content, CancellationToken ct)
+    /// <exception cref="ProxmoxUnreachableException">The connection failed while the body was read.</exception>
+    private static async Task<string> ReadBoundedAsync(HttpContent content, string operation, CancellationToken ct)
     {
         if (content.Headers.ContentLength > MaxReplyBytes)
         {
             throw new ProxmoxReplyTooLargeException(MaxReplyBytes);
         }
 
-        await using var stream = await content.ReadAsStreamAsync(ct);
-        using var buffer = new MemoryStream();
-        var chunk = new byte[ReadChunkBytes];
-        while (true)
+        try
         {
-            var read = await stream.ReadAsync(chunk, ct);
-            if (read == 0)
+            await using var stream = await content.ReadAsStreamAsync(ct);
+            using var buffer = new MemoryStream();
+            var chunk = new byte[ReadChunkBytes];
+            while (true)
             {
-                break;
+                var read = await stream.ReadAsync(chunk, ct);
+                if (read == 0)
+                {
+                    break;
+                }
+
+                if (buffer.Length + read > MaxReplyBytes)
+                {
+                    throw new ProxmoxReplyTooLargeException(MaxReplyBytes);
+                }
+
+                buffer.Write(chunk, 0, read);
             }
 
-            if (buffer.Length + read > MaxReplyBytes)
-            {
-                throw new ProxmoxReplyTooLargeException(MaxReplyBytes);
-            }
-
-            buffer.Write(chunk, 0, read);
+            return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
         }
-
-        return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
+        catch (Exception ex) when (IsNoAnswer(ex, ct))
+        {
+            // The same rule as for a request that gets no head of an answer: the cut off body is dropped unread.
+            throw new ProxmoxUnreachableException(operation);
+        }
     }
 }

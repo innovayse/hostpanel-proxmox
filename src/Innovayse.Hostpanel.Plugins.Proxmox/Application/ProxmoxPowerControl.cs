@@ -89,7 +89,10 @@ internal sealed class ProxmoxPowerControl
         return PanelActionResult.Done();
     }
 
-    /// <summary>Powers a server off.</summary>
+    /// <summary>
+    /// Powers a server off. A stop by the client is final: it also removes the restart tag, so a later plan change or
+    /// password reset does not start a server the client stopped.
+    /// </summary>
     /// <param name="service">The service and the reference of its machine.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
@@ -108,6 +111,7 @@ internal sealed class ProxmoxPowerControl
 
         if (server.Vm.Power == ProxmoxPower.Stopped)
         {
+            await _tags.RemoveAsync(server.Vm.Node, server.Vm.Vmid, server.Config.Tags, ProxmoxMarkers.RestartTag, ct);
             return PanelActionResult.AlreadyDone();
         }
 
@@ -117,6 +121,7 @@ internal sealed class ProxmoxPowerControl
         }
 
         await EnsureStoppedAsync(server.Vm, ct);
+        await _tags.RemoveAsync(server.Vm.Node, server.Vm.Vmid, server.Config.Tags, ProxmoxMarkers.RestartTag, ct);
         _logger.LogInformation(ProxmoxLogMessages.Stopped, server.Vm.Vmid, service.ServiceId);
         return PanelActionResult.Done();
     }
@@ -156,7 +161,8 @@ internal sealed class ProxmoxPowerControl
 
     /// <summary>
     /// Suspends a server: the tag goes on first and the machine is powered off after, so a call that stops half way is
-    /// finished by its retry, which sees a tagged machine that still runs and powers it off.
+    /// finished by its retry, which sees a tagged machine that still runs and powers it off. A suspension is final too:
+    /// the same write takes the restart tag off, so a later plan change or password reset does not start the server.
     /// </summary>
     /// <param name="service">The service and the reference of its machine.</param>
     /// <param name="ct">Cancellation token.</param>
@@ -176,6 +182,7 @@ internal sealed class ProxmoxPowerControl
 
         if (server.IsSuspended && server.Vm.Power == ProxmoxPower.Stopped)
         {
+            await _tags.RemoveAsync(server.Vm.Node, server.Vm.Vmid, server.Config.Tags, ProxmoxMarkers.RestartTag, ct);
             return PanelActionResult.AlreadyDone();
         }
 
@@ -184,7 +191,13 @@ internal sealed class ProxmoxPowerControl
             return PanelActionResult.Refused(PanelRefusalReason.Other);
         }
 
-        await _tags.AddAsync(server.Vm.Node, server.Vm.Vmid, server.Config.Tags, ProxmoxMarkers.SuspendedTag, ct);
+        await _tags.ReplaceAsync(
+            server.Vm.Node,
+            server.Vm.Vmid,
+            server.Config.Tags,
+            ProxmoxMarkers.SuspendedTag,
+            ProxmoxMarkers.RestartTag,
+            ct);
         await EnsureStoppedAsync(server.Vm, ct);
         _logger.LogInformation(ProxmoxLogMessages.Suspended, server.Vm.Vmid, service.ServiceId);
         return PanelActionResult.Done();

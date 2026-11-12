@@ -166,6 +166,33 @@ public sealed class ProxmoxLifecycleTests
     }
 
     /// <summary>
+    /// A client who stops the server after a plan change that stopped half way has the last word: the retry of the
+    /// change does not start the server again.
+    /// </summary>
+    [Fact]
+    public async Task ChangePlan_ClientStoppedAfterAHalfDoneChange_RetryDoesNotStartTheMachine()
+    {
+        var machine = Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId);
+        Harness.Cluster.StatusWhen = request =>
+            request.Path.EndsWith("/status/start", StringComparison.Ordinal) ? 500 : null;
+        var plan = ProviderHarness.ChangePlan(100, "business");
+        await Assert.ThrowsAsync<ProxmoxApiException>(
+            () => Harness.Provider.ChangePlanAsync(plan, CancellationToken.None));
+        Harness.Cluster.StatusWhen = null;
+        await Harness.Provider.StopServerAsync(ProviderHarness.Account(100), CancellationToken.None);
+        Harness.Cluster.Requests.Clear();
+
+        var retry = await Harness.Provider.ChangePlanAsync(
+            ProviderHarness.ChangePlan(100, "business"),
+            CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.AlreadyApplied, retry.Outcome);
+        Assert.False(machine.Running);
+        Assert.Equal("hostpanel", machine.Tags);
+        Assert.Empty(Harness.Cluster.Changes);
+    }
+
+    /// <summary>
     /// A plan with a smaller disk changes processors and memory and leaves the disk, and the server then counts as on
     /// the plan.
     /// </summary>

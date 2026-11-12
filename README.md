@@ -28,10 +28,13 @@ The image of a server is a template, the plan comes from the plugin's own settin
   `Refused` with `NameInvalid`. A create that stopped half way is carried on by its retry: the managed tag (`hostpanel`)
   is written last and says the create is complete.
 - **Start, stop** (`status/start`, `status/shutdown`): the state is read first. A stop is a graceful shutdown that the
-  platform turns into a power off after 30 seconds. A suspended server is not started (`Refused`, `AccessDenied`).
+  platform turns into a power off after 30 seconds. A suspended server is not started (`Refused`, `AccessDenied`). A
+  stop is final: it also removes the tag `hostpanel-restart`, on a stopped server as well, so a plan change or a
+  password reset that follows never starts a server the client stopped.
 - **Reboot** (`status/reboot`): every call restarts. A stopped server is refused (`Other`).
-- **Suspend, unsuspend** (tag `hostpanel-suspended` and a shutdown): Proxmox VE has no suspension. The tag goes on
-  first and the machine is powered off after, so a retry finishes a half done suspend.
+- **Suspend, unsuspend** (tag `hostpanel-suspended` and a shutdown): Proxmox VE has no suspension. The tag goes on first
+  and the machine is powered off after, so a retry finishes a half done suspend. The same write takes the tag
+  `hostpanel-restart` off, because a suspension is final like a stop.
 - **Terminate** (shutdown, then `DELETE nodes/{node}/qemu/{id}` with `purge`): a machine that is gone, or that was made
   for another service, is `AlreadyApplied`. A machine that is neither running nor stopped is `Refused` with `Other`.
 - **Rebuild** (delete, then clone again under the same id, name and description): Proxmox VE cannot reinstall in place.
@@ -65,8 +68,8 @@ other status, an answer that is not the API, a task that ends badly, a cluster t
 so the host retries. The platform's sentences are never read, returned or logged, so a refusal is never worked out from
 text that echoes what the caller sent. The token secret, root passwords and addresses never appear in a log line, an
 exception or a result: a cluster that gives no answer is reported as an unreachable-cluster exception that names the
-call only, and the transport's own text, which can hold the address, is dropped. An answer is read up to 4 MiB; a
-larger one, declared or not, throws.
+call only, and the transport's own text, which can hold the address, is dropped. That holds when the connection breaks
+while the body of an answer is read, too. An answer is read up to 4 MiB; a larger one, declared or not, throws.
 
 A machine in a state other than running or stopped (paused, being moved) is refused with `Other` by start, stop,
 reboot, suspend and terminate. The operations that have to stop it first (rebuild, a plan change, a password reset)
@@ -104,9 +107,6 @@ it is the image name the admin sees.
   clone. If the plugin stops there, or the answer of the delete is lost, the retry finds nothing under the reference and
   answers `NotFound`; the exception of the failed call and its log line are the only trace. The disk is erased by a
   rebuild anyway; the service record needs repair.
-- **A client's stop during a half done change.** A plan change or a password reset that stopped while the server was
-  down leaves the tag `hostpanel-restart`. If the client stops the server before the retry, the next plan change or
-  password reset starts it again.
 - **The clone is made on the template's node**, so a rebuild or a create puts the machine there. Spread over nodes by
   keeping a template on each node and choosing it as the image.
 - **The disk only grows.** A plan with a smaller disk changes processors and memory and leaves the disk.

@@ -186,6 +186,28 @@ public sealed class ProxmoxApiClientTests
         Assert.Null(exception.InnerException);
     }
 
+    /// <summary>
+    /// A connection that breaks while the body is read is an unreachable cluster, like one that breaks while the
+    /// request is sent: the message names the call and nothing the transport said.
+    /// </summary>
+    /// <param name="failureName">The kind of failure the transport raises: an IO failure or a request failure.</param>
+    [Theory]
+    [InlineData("io")]
+    [InlineData("request")]
+    public async Task Read_ConnectionBreaksInTheBody_IsUnreachableWithoutTheTransportText(string failureName)
+    {
+        Exception failure = failureName == "io"
+            ? new IOException("host pve.example.test reset the connection")
+            : new HttpRequestException("host pve.example.test reset the connection");
+        var client = Clients.Over(new BrokenBodyHandler(failure));
+
+        var exception = await Assert.ThrowsAsync<ProxmoxUnreachableException>(
+            () => client.GetVersionAsync(CancellationToken.None));
+
+        Assert.Equal("Proxmox VE GetVersion could not reach the cluster.", exception.Message);
+        Assert.Null(exception.InnerException);
+    }
+
     /// <summary>A status that is not a success names the call and the status and nothing the platform wrote.</summary>
     [Fact]
     public async Task Send_UnexpectedStatus_NamesTheCallAndTheStatusOnly()
