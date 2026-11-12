@@ -1,0 +1,39 @@
+{
+  "manifestVersion": 2,
+  "id": "proxmox",
+  "name": "Proxmox VE",
+  "version": "1.0.0",
+  "author": "Innovayse",
+  "description": "Virtual servers on Proxmox VE: QEMU machines cloned from a template, with power, plan changes, root password, rebuild, usage, image and plan lists and server listing.",
+  "type": "Provisioning",
+  "category": "Hosting / Provisioning",
+  "color": "#e57000",
+  "tags": ["hosting", "provisioning", "virtualization", "proxmox", "vps"],
+  "icon": "assets/icon.svg",
+  "entryPoint": "Innovayse.Hostpanel.Plugins.Proxmox.Application.ProxmoxVirtualServerProvider",
+  "sdkVersion": "1.0",
+  "license": "Proprietary",
+  "minHostVersion": "0.4.0",
+  "permissions": [],
+  "documentationUrl": "https://github.com/innovayse/hostpanel-proxmox#readme",
+  "supportUrl": "https://github.com/innovayse/hostpanel-proxmox/issues",
+  "showInIntegrations": true,
+  "integrationsCategory": "Provisioning",
+  "capabilities": [
+    "virtualServer",
+    "virtualServerList"
+  ],
+  "serverModules": [
+    "proxmox"
+  ],
+  "settings": [
+    {
+      "key": "plans",
+      "label": "Plans",
+      "type": "textarea",
+      "required": true,
+      "description": "One plan per line: name, CPU cores, memory in MiB, disk in GiB, separated by commas. The name is what a product selects.",
+      "placeholder": "starter, 1, 1024, 20"
+    }
+  ]
+}
