@@ -154,7 +154,7 @@ on a test cluster before the first release:
   on the setting "accept a self signed certificate" for the server in Hostpanel. The host then trusts the certificate
   of that one host name and port and of nothing else, and the plugin creates its client with
   `IPanelTransport.CreateClient(PanelServerConnection)` to get that. With the setting off, the cluster has to serve a
-  certificate the host trusts. This needs a host of 3.7.0 or later, which `minHostVersion` in `plugin.json` states.
+  certificate the host trusts.
 
 ## Development
 

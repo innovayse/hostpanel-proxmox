@@ -18,7 +18,7 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Changed
 
-- The plugin is built on `Hostpanel.Sdk` 3.7.0 and sets `minHostVersion` to 3.7.0, because it calls the new
+- The plugin is built on `Hostpanel.Sdk` 3.7.0, because it calls the new
   `IPanelTransport.CreateClient(PanelServerConnection)`.
 - The client of a call is created for its server, so the operator's setting "accept a self signed certificate" now
   works for Proxmox VE, which installs with a self signed certificate. The README describes the setting instead of the
