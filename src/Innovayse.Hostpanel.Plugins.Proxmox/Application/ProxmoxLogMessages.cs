@@ -21,9 +21,9 @@ internal static class ProxmoxLogMessages
     /// <summary>A server was terminated.</summary>
     public const string Terminated = "Proxmox VE server {Vmid} of service {ServiceId} terminated.";
 
-    /// <summary>A rebuild stopped after the old machine was deleted.</summary>
+    /// <summary>A rebuild stopped after the delete of the old machine began.</summary>
     public const string RebuildIncomplete =
-        "Proxmox VE rebuild of machine {Vmid} for service {ServiceId} stopped after the delete.";
+        "Proxmox VE rebuild of machine {Vmid} for service {ServiceId} stopped after the delete began.";
 
     /// <summary>A server was started.</summary>
     public const string Started = "Proxmox VE server {Vmid} of service {ServiceId} started.";

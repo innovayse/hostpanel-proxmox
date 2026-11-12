@@ -4,9 +4,10 @@ using Innovayse.Hostpanel.Plugins.Proxmox.Domain.Exceptions;
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 
 /// <summary>
-/// The plans the operator wrote in the plugin's settings, one per line as <c>name, cores, memory in MiB, disk in
-/// GiB</c>. A line that is not in that form is a mistake in the settings and is never skipped: reading it throws a
-/// <see cref="ProxmoxSettingException"/>, which no retry cures, so no server is made from half a catalogue.
+/// The plans the operator wrote in the plugin's settings, one per line as
+/// <c>name, cores, memory in MiB, disk in GiB</c>. A line that is not in that form is a mistake in the settings and is
+/// never skipped: reading it throws a <see cref="ProxmoxSettingException"/>, which no retry cures, so no server is made
+/// from half a catalogue.
 /// </summary>
 internal sealed class ProxmoxPlanCatalogue
 {

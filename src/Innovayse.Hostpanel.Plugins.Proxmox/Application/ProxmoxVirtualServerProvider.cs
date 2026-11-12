@@ -20,8 +20,9 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Application;
 /// </summary>
 /// <remarks>
 /// The plugin signs in with an API token: the server's user name holds the token id (<c>user@realm!tokenid</c>) and its
-/// API token holds the secret. The platform answers 401 or 403 for a token it does not accept, which is a refusal;
-/// every other failure, a task that ends badly and a wait that runs out are exceptions, because the outcome is then
+/// API token holds the secret. The platform answers 401 or 403 for a token it does not accept, which is a refusal as
+/// long as the call has not changed anything yet, and an exception after that, because part of the work is done. Every
+/// other failure, a task that ends badly and a wait that runs out are exceptions too, because the outcome is then
 /// unknown and the host retries. The platform's own sentences are never read, returned or logged.
 /// </remarks>
 public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVirtualServerListPlugin
@@ -241,15 +242,21 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
     }
 
     /// <summary>
-    /// Runs an operation on a cluster. A server that cannot be called (no token, an unusable address) and a token the
-    /// platform does not accept both end as an access refusal: they are the clear, final answers, and nothing else is
-    /// turned into one.
+    /// Runs an operation on a cluster. A server that cannot be called (no token, a token id that is not one, an address
+    /// that is not HTTPS or not usable) ends as an access refusal, because an operation has no reason for a server that
+    /// is not set up; the connection test, which has one, says it is not configured. A token the platform does not
+    /// accept is an access refusal too, but only while the operation has changed nothing: after its first change the
+    /// rejection leaves the work half done, so it ends as an exception and the host retries. Nothing else is turned
+    /// into a refusal.
     /// </summary>
     /// <typeparam name="TResult">The result type of the operation.</typeparam>
     /// <param name="server">The server the host saved.</param>
     /// <param name="refused">Builds the operation's refusal from a reason.</param>
     /// <param name="act">The operation itself, given the session of the server.</param>
     /// <returns>The operation's answer, or the access refusal.</returns>
+    /// <exception cref="ProxmoxAccessDeniedException">
+    /// The platform rejected the token after the operation had changed something.
+    /// </exception>
     private async Task<TResult> RunAsync<TResult>(
         PanelServerConnection server,
         Func<PanelRefusalReason, TResult> refused,
@@ -265,7 +272,7 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
         {
             return await act(session);
         }
-        catch (ProxmoxAccessDeniedException)
+        catch (ProxmoxAccessDeniedException) when (!session.HasChanged)
         {
             Logger.LogWarning(ProxmoxLogMessages.TokenNotAccepted, server.ServerId);
             return refused(PanelRefusalReason.AccessDenied);
@@ -275,8 +282,8 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
     /// <summary>Builds the session for a server.</summary>
     /// <param name="server">The server the host saved.</param>
     /// <returns>
-    /// The session, or <see langword="null"/> when the saved server cannot be called (no token, no user, an
-    /// unusable address).
+    /// The session, or <see langword="null"/> when the saved server cannot be called (no token, no user, an unusable
+    /// address).
     /// </returns>
     private ProxmoxSession? SessionFor(PanelServerConnection server)
     {

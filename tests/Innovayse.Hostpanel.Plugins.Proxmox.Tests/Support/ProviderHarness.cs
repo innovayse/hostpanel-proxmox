@@ -16,6 +16,9 @@ internal sealed class ProviderHarness
     /// <summary>The moment the clock starts at.</summary>
     public static readonly DateTimeOffset Now = new(2026, 11, 12, 9, 30, 0, TimeSpan.Zero);
 
+    /// <summary>The host name every sample server has; synthetic.</summary>
+    public const string Host = "pve.example.test";
+
     /// <summary>The token id every sample server uses; synthetic.</summary>
     public const string TokenId = "hostpanel@pve!panel";
 
@@ -71,16 +74,7 @@ internal sealed class ProviderHarness
     /// <returns>The server connection.</returns>
     public static PanelServerConnection Server()
     {
-        return new PanelServerConnection(
-            7,
-            "pve-test",
-            "pve.example.test",
-            null,
-            null,
-            true,
-            TokenId,
-            null,
-            TokenSecret);
+        return new PanelServerConnection(7, "pve-test", Host, null, null, true, TokenId, null, TokenSecret);
     }
 
     /// <summary>Builds the service of a machine.</summary>

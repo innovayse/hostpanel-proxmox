@@ -22,6 +22,9 @@ internal sealed class ProxmoxReports
     /// <summary>The factor that turns the platform's processor fraction into a percentage.</summary>
     private const double PercentFactor = 100;
 
+    /// <summary>The message for a power state the plugin has no word for.</summary>
+    private const string UnknownPowerMessage = "The power state is not one the plugin knows.";
+
     /// <summary>The lowest percentage.</summary>
     private const double MinPercent = 0;
 
@@ -122,6 +125,9 @@ internal sealed class ProxmoxReports
     /// <param name="service">The service and the reference of its machine.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The figures, or <c>NotFound</c>.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The platform reports a power state the plugin does not know.
+    /// </exception>
     public async Task<ValueResult<VirtualServerUsage, PanelRefusalReason>> GetUsageAsync(
         PanelService service,
         CancellationToken ct)
@@ -172,10 +178,7 @@ internal sealed class ProxmoxReports
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             // Only the exception type is logged: its text could name the address that was refused.
-            _logger.LogWarning(
-                ProxmoxLogMessages.ConnectionTestFailed,
-                serverId,
-                ex.GetType().Name);
+            _logger.LogWarning(ProxmoxLogMessages.ConnectionTestFailed, serverId, ex.GetType().Name);
             return PanelConnectionTestResult.Failed(PanelConnectionOutcome.Unreachable);
         }
     }
@@ -195,6 +198,7 @@ internal sealed class ProxmoxReports
     /// <param name="server">The machine and its configuration.</param>
     /// <param name="status">The live figures.</param>
     /// <returns>The state, or <see langword="null"/> when the platform reports one the host has no word for.</returns>
+    /// <exception cref="InvalidOperationException">The power state is not one the plugin knows.</exception>
     private static VirtualServerPowerState? PowerStateOf(ProxmoxServer server, ProxmoxVmStatus status)
     {
         if (server.IsSuspended)
@@ -211,7 +215,8 @@ internal sealed class ProxmoxReports
         {
             ProxmoxPower.Running => VirtualServerPowerState.Running,
             ProxmoxPower.Stopped => VirtualServerPowerState.Stopped,
-            _ => null,
+            ProxmoxPower.Other => null,
+            _ => throw new InvalidOperationException(UnknownPowerMessage),
         };
     }
 

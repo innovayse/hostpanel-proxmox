@@ -28,25 +28,28 @@ public sealed partial class PluginListingTests
     private const int ExpectedHeight = 1000;
 
     /// <summary>
-    /// The SHA-256 of the path data of the official full lockup, as <see cref="PathDataHash"/> reads it.
+    /// The SHA-256 of the artwork of the official full lockup, as <see cref="ArtworkHash"/> reads it.
     /// </summary>
-    private const string LockupPathHash = "7773f499c48364607a70a8a8a811183fa0991b74a88ba7836402ed5d8d8ee374";
+    private const string LockupArtworkHash = "4bd962a77eecae437dffb1139c1ae9b3eb852e930a705ce5c731d234c4594659";
 
     /// <summary>
-    /// The SHA-256 of the path data of the official stacked logo, as <see cref="PathDataHash"/> reads it.
+    /// The SHA-256 of the artwork of the official stacked logo, as <see cref="ArtworkHash"/> reads it.
     /// </summary>
-    private const string StackedPathHash = "afa3b375b1dbb0ea40db385eceb2b184fe684de76ae1d4101db76126eda43ad2";
+    private const string StackedArtworkHash = "39f505d25b6ca752fa98c02430d714c0f5455ca3771338cdedf9c7252953a756";
 
-    /// <summary>The separator between the path data of two shapes in the text that is hashed.</summary>
-    private const char PathSeparator = (char)10;
+    /// <summary>The separator between two attribute values in the text that is hashed.</summary>
+    private const char ArtworkSeparator = (char)10;
 
     /// <summary>The cover file name.</summary>
     private const string CoverFile = "proxmox-cover.webp";
 
-    /// <summary>A path data attribute of an SVG shape.</summary>
-    /// <returns>The pattern; its first group is the path data.</returns>
-    [GeneratedRegex("\\sd=\"([^\"]*)\"", RegexOptions.CultureInvariant)]
-    private static partial Regex PathDataPattern();
+    /// <summary>
+    /// An attribute that draws the artwork of an SVG: the path data, the style (which holds the colours), a transform
+    /// or the viewBox.
+    /// </summary>
+    /// <returns>The pattern; its first group is the value of the attribute.</returns>
+    [GeneratedRegex("\\s(?:d|style|transform|viewBox)=\"([^\"]*)\"", RegexOptions.CultureInvariant)]
+    private static partial Regex ArtworkPattern();
 
     /// <summary>A tag: 2 to 30 lowercase letters, digits or hyphens.</summary>
     /// <returns>The pattern.</returns>
@@ -75,15 +78,17 @@ public sealed partial class PluginListingTests
     }
 
     /// <summary>
-    /// Hashes the path data of every shape of an SVG, in order, with the white space inside each path collapsed.
+    /// Hashes everything that draws an SVG, in document order: the path data of every shape, the styles with their
+    /// colours, the transforms and the viewBox, with the white space inside each value collapsed. The ids, the title
+    /// and the role are not part of it.
     /// </summary>
     /// <param name="svg">The SVG text.</param>
     /// <returns>The SHA-256 as lower case hex.</returns>
-    private static string PathDataHash(string svg)
+    private static string ArtworkHash(string svg)
     {
-        var paths = PathDataPattern().Matches(svg)
+        var values = ArtworkPattern().Matches(svg)
             .Select(match => Collapse(match.Groups[1].Value));
-        var bytes = Encoding.UTF8.GetBytes(string.Join(PathSeparator, paths));
+        var bytes = Encoding.UTF8.GetBytes(string.Join(ArtworkSeparator, values));
         return Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
     }
 
@@ -149,27 +154,29 @@ public sealed partial class PluginListingTests
     }
 
     /// <summary>
-    /// The logo file kept in the design folder is the official full lockup: the path data of its shapes hashes to the
-    /// value of the official file, so a redrawn or edited shape fails here. Whitespace inside a path is not part of it.
+    /// The logo file kept in the design folder is the official full lockup: its path data, colours, transforms and
+    /// viewBox hash to the value of the official file, so a redrawn, recoloured, moved or rescaled shape fails here.
+    /// White space inside a value is not part of it.
     /// </summary>
     [Fact]
-    public void Logo_HasTheOfficialPathData()
+    public void Logo_HasTheOfficialArtwork()
     {
         var text = File.ReadAllText(Path.Combine(RepositoryFiles.Root(), "design", "proxmox-logo.svg"));
 
-        Assert.Equal(LockupPathHash, PathDataHash(text));
+        Assert.Equal(LockupArtworkHash, ArtworkHash(text));
         Assert.Contains("role=\"img\"", text, StringComparison.Ordinal);
     }
 
     /// <summary>
-    /// The icon is the official stacked logo: the path data of its shapes hashes to the value of the official file.
+    /// The icon is the official stacked logo: its path data, colours, transforms and viewBox hash to the value of the
+    /// official file.
     /// </summary>
     [Fact]
-    public void Icon_HasTheOfficialPathData()
+    public void Icon_HasTheOfficialArtwork()
     {
         var text = File.ReadAllText(
             Path.Combine(RepositoryFiles.Root(), "src", "Innovayse.Hostpanel.Plugins.Proxmox", "assets", "icon.svg"));
 
-        Assert.Equal(StackedPathHash, PathDataHash(text));
+        Assert.Equal(StackedArtworkHash, ArtworkHash(text));
     }
 }

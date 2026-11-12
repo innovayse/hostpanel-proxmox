@@ -15,8 +15,9 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure;
 /// Calls one Proxmox VE cluster's JSON API over the client the host's transport provides. Reads use GET and deletes use
 /// DELETE with their arguments in the address, which never holds a secret; changes use POST or PUT with a form body,
 /// which is where a password goes. It never logs, and it never reads a sentence the platform wrote: a token the
-/// platform does not accept (HTTP 401 or 403) is <see cref="ProxmoxAccessDeniedException"/>, and every other failure is
-/// a <see cref="ProxmoxApiException"/> that names the call and the status.
+/// platform does not accept (HTTP 401 or 403) is always a <see cref="ProxmoxAccessDeniedException"/>, whatever was sent
+/// before, a cluster that gives no answer is a <see cref="ProxmoxUnreachableException"/>, and every other failure is a
+/// <see cref="ProxmoxApiException"/> that names the call and the status.
 /// </summary>
 internal sealed class ProxmoxApiClient : IProxmoxApi
 {
@@ -37,12 +38,6 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
 
     /// <summary>Where the cluster answers and the token the requests are signed with.</summary>
     private readonly ProxmoxEndpoint _endpoint;
-
-    /// <summary>
-    /// Whether the platform has answered a call that changes something. From then on a rejected token is no longer a
-    /// clear refusal, because part of the work is done: it ends as an exception and the host retries.
-    /// </summary>
-    private bool _changed;
 
     /// <summary>Initializes the client.</summary>
     /// <param name="http">The client created by the host's transport for this operation.</param>
@@ -130,13 +125,8 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
             arguments.Add(Pair(ProxmoxFields.Name, order.Name));
         }
 
-        var reply = await SendAsync(
-            new ProxmoxCall(
-                HttpMethod.Post,
-                ProxmoxOperations.Clone,
-                ProxmoxPaths.Clone(node, templateVmid),
-                arguments),
-            ct);
+        var path = ProxmoxPaths.Clone(node, templateVmid);
+        var reply = await SendAsync(new ProxmoxCall(HttpMethod.Post, ProxmoxOperations.Clone, path, arguments), ct);
         return TaskOf(node, reply, ProxmoxOperations.Clone);
     }
 
@@ -374,8 +364,12 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The data of the answer.</returns>
     /// <exception cref="ProxmoxAccessDeniedException">The platform answered 401 or 403.</exception>
+    /// <exception cref="ProxmoxUnreachableException">The platform gave no answer.</exception>
     /// <exception cref="ProxmoxApiException">
     /// The platform answered another status that is not a success, or something that is not its JSON API.
+    /// </exception>
+    /// <exception cref="ProxmoxReplyTooLargeException">
+    /// The answer is larger than <see cref="MaxReplyBytes"/>.
     /// </exception>
     private async Task<ProxmoxReplyWire> SendAsync(ProxmoxCall call, CancellationToken ct)
     {
@@ -388,21 +382,13 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
             message.Content = new FormUrlEncodedContent(call.Arguments);
         }
 
-        using var response = await _http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var response = await TransmitAsync(message, call.Operation, ct);
         var status = (int)response.StatusCode;
-        var denied = response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden;
-        if (denied && !_changed)
+        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
         {
             throw new ProxmoxAccessDeniedException();
         }
 
-        if (denied)
-        {
-            throw new ProxmoxApiException(call.Operation, status, ProxmoxProblems.RefusedAfterChange);
-        }
-
-        // From the moment the platform answers a write, something may have changed, whatever the status says.
-        _changed |= call.Method != HttpMethod.Get;
         if (!response.IsSuccessStatusCode)
         {
             throw new ProxmoxApiException(call.Operation, status, ProxmoxProblems.UnexpectedStatus);
@@ -410,6 +396,29 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
 
         var body = await ReadBoundedAsync(response.Content, ct);
         return ProxmoxReplyReader.Read(call.Operation, status, body);
+    }
+
+    /// <summary>Sends a request on the host's client and waits for the head of the answer.</summary>
+    /// <param name="message">The request.</param>
+    /// <param name="operation">The name of the call, for the failure message.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The response, whose body has not been read.</returns>
+    /// <exception cref="ProxmoxUnreachableException">The connection failed or timed out.</exception>
+    private async Task<HttpResponseMessage> TransmitAsync(
+        HttpRequestMessage message,
+        string operation,
+        CancellationToken ct)
+    {
+        try
+        {
+            return await _http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, ct);
+        }
+        catch (Exception ex) when (ex is HttpRequestException
+            || (ex is TaskCanceledException && !ct.IsCancellationRequested))
+        {
+            // The transport's own text can name the host and the port: it is dropped, with no inner exception.
+            throw new ProxmoxUnreachableException(operation);
+        }
     }
 
     /// <summary>

@@ -42,8 +42,35 @@ internal sealed class ProxmoxInventory
             return null;
         }
 
-        var server = await LoadAsync(machine, ct);
-        return ProxmoxMarkers.IsOwnedBy(server.Config.Description, service.ServiceId) ? server : null;
+        return await FindOwnedAmongAsync([machine], service.ServiceId, ct);
+    }
+
+    /// <summary>
+    /// Finds the machine made for a service among machines that share something, such as a name. A machine another
+    /// party holds under the same name does not hide the one that is the service's.
+    /// </summary>
+    /// <param name="candidates">The machines to look through, in the order to try them.</param>
+    /// <param name="serviceId">The host's id of the service.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>
+    /// The first candidate whose description names the service, with its configuration, or <see langword="null"/> when
+    /// none does.
+    /// </returns>
+    public async Task<ProxmoxServer?> FindOwnedAmongAsync(
+        IReadOnlyList<ProxmoxVm> candidates,
+        int serviceId,
+        CancellationToken ct)
+    {
+        foreach (var candidate in candidates)
+        {
+            var server = await LoadAsync(candidate, ct);
+            if (ProxmoxMarkers.IsOwnedBy(server.Config.Description, serviceId))
+            {
+                return server;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Reads the configuration of a machine the cluster lists.</summary>

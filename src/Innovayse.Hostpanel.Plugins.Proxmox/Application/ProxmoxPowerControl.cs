@@ -59,6 +59,8 @@ internal sealed class ProxmoxPowerControl
     /// <see cref="PanelRefusalReason.AccessDenied"/> for a suspended one and <see cref="PanelRefusalReason.Other"/> for
     /// one in a state other than running or stopped.
     /// </returns>
+    /// <exception cref="ProxmoxTaskFailedException">The start task ended without success.</exception>
+    /// <exception cref="ProxmoxTimeoutException">The start task was still running when the wait ran out.</exception>
     public async Task<PanelActionResult> StartAsync(PanelService service, CancellationToken ct)
     {
         var server = await _inventory.FindOwnedAsync(service, ct);
@@ -83,10 +85,7 @@ internal sealed class ProxmoxPowerControl
         }
 
         await StartMachineAsync(server.Vm.Node, server.Vm.Vmid, ct);
-        _logger.LogInformation(
-            ProxmoxLogMessages.Started,
-            server.Vm.Vmid,
-            service.ServiceId);
+        _logger.LogInformation(ProxmoxLogMessages.Started, server.Vm.Vmid, service.ServiceId);
         return PanelActionResult.Done();
     }
 
@@ -97,6 +96,8 @@ internal sealed class ProxmoxPowerControl
     /// <c>Succeeded</c>, <c>AlreadyApplied</c> for a stopped server, <c>NotFound</c>, or <c>Refused</c> with
     /// <see cref="PanelRefusalReason.Other"/> for one in a state other than running or stopped.
     /// </returns>
+    /// <exception cref="ProxmoxTaskFailedException">The shutdown task ended without success.</exception>
+    /// <exception cref="ProxmoxTimeoutException">The shutdown task was still running when the wait ran out.</exception>
     public async Task<PanelActionResult> StopAsync(PanelService service, CancellationToken ct)
     {
         var server = await _inventory.FindOwnedAsync(service, ct);
@@ -116,10 +117,7 @@ internal sealed class ProxmoxPowerControl
         }
 
         await EnsureStoppedAsync(server.Vm, ct);
-        _logger.LogInformation(
-            ProxmoxLogMessages.Stopped,
-            server.Vm.Vmid,
-            service.ServiceId);
+        _logger.LogInformation(ProxmoxLogMessages.Stopped, server.Vm.Vmid, service.ServiceId);
         return PanelActionResult.Done();
     }
 
@@ -130,6 +128,8 @@ internal sealed class ProxmoxPowerControl
     /// <c>Succeeded</c>, <c>NotFound</c>, or <c>Refused</c>: <see cref="PanelRefusalReason.AccessDenied"/> for a
     /// suspended server and <see cref="PanelRefusalReason.Other"/> for one that is not running.
     /// </returns>
+    /// <exception cref="ProxmoxTaskFailedException">The restart task ended without success.</exception>
+    /// <exception cref="ProxmoxTimeoutException">The restart task was still running when the wait ran out.</exception>
     public async Task<PanelActionResult> RebootAsync(PanelService service, CancellationToken ct)
     {
         var server = await _inventory.FindOwnedAsync(service, ct);
@@ -150,10 +150,7 @@ internal sealed class ProxmoxPowerControl
 
         var task = await _api.RebootAsync(server.Vm.Node, server.Vm.Vmid, ct);
         await _waiter.WaitForTaskAsync(task, ct);
-        _logger.LogInformation(
-            ProxmoxLogMessages.Restarted,
-            server.Vm.Vmid,
-            service.ServiceId);
+        _logger.LogInformation(ProxmoxLogMessages.Restarted, server.Vm.Vmid, service.ServiceId);
         return PanelActionResult.Done();
     }
 
@@ -167,6 +164,8 @@ internal sealed class ProxmoxPowerControl
     /// <c>Succeeded</c>, <c>AlreadyApplied</c> for a server that is tagged and stopped, <c>NotFound</c>, or
     /// <c>Refused</c> with <see cref="PanelRefusalReason.Other"/> for one in a state other than running or stopped.
     /// </returns>
+    /// <exception cref="ProxmoxTaskFailedException">The shutdown task ended without success.</exception>
+    /// <exception cref="ProxmoxTimeoutException">The shutdown task was still running when the wait ran out.</exception>
     public async Task<PanelActionResult> SuspendAsync(PanelService service, CancellationToken ct)
     {
         var server = await _inventory.FindOwnedAsync(service, ct);
@@ -187,10 +186,7 @@ internal sealed class ProxmoxPowerControl
 
         await _tags.AddAsync(server.Vm.Node, server.Vm.Vmid, server.Config.Tags, ProxmoxMarkers.SuspendedTag, ct);
         await EnsureStoppedAsync(server.Vm, ct);
-        _logger.LogInformation(
-            ProxmoxLogMessages.Suspended,
-            server.Vm.Vmid,
-            service.ServiceId);
+        _logger.LogInformation(ProxmoxLogMessages.Suspended, server.Vm.Vmid, service.ServiceId);
         return PanelActionResult.Done();
     }
 
@@ -214,10 +210,7 @@ internal sealed class ProxmoxPowerControl
         }
 
         await _tags.RemoveAsync(server.Vm.Node, server.Vm.Vmid, server.Config.Tags, ProxmoxMarkers.SuspendedTag, ct);
-        _logger.LogInformation(
-            ProxmoxLogMessages.Unsuspended,
-            server.Vm.Vmid,
-            service.ServiceId);
+        _logger.LogInformation(ProxmoxLogMessages.Unsuspended, server.Vm.Vmid, service.ServiceId);
         return PanelActionResult.Done();
     }
 
@@ -225,6 +218,9 @@ internal sealed class ProxmoxPowerControl
     /// <param name="machine">The machine, with the power state read when it was found.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>A task that completes when the machine is stopped.</returns>
+    /// <exception cref="ProxmoxMachineStateException">The machine is neither running nor stopped.</exception>
+    /// <exception cref="ProxmoxTaskFailedException">The shutdown task ended without success.</exception>
+    /// <exception cref="ProxmoxTimeoutException">The shutdown task was still running when the wait ran out.</exception>
     public async Task EnsureStoppedAsync(ProxmoxVm machine, CancellationToken ct)
     {
         if (machine.Power == ProxmoxPower.Stopped)
@@ -249,6 +245,8 @@ internal sealed class ProxmoxPowerControl
     /// <param name="vmid">The id of the machine.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>A task that completes when the machine runs.</returns>
+    /// <exception cref="ProxmoxTaskFailedException">The start task ended without success.</exception>
+    /// <exception cref="ProxmoxTimeoutException">The start task was still running when the wait ran out.</exception>
     public async Task EnsureRunningAsync(string node, int vmid, CancellationToken ct)
     {
         var status = await _api.GetStatusAsync(node, vmid, ct);
@@ -260,11 +258,54 @@ internal sealed class ProxmoxPowerControl
         await StartMachineAsync(node, vmid, ct);
     }
 
+    /// <summary>
+    /// Takes a machine down for a change that needs it stopped, and says whether it has to be started afterwards. A
+    /// machine that runs gets the restart tag first and is shut down second, so a call that stops half way leaves the
+    /// tag behind and the retry knows the machine ran: it finds the machine stopped, reads the tag and starts it.
+    /// </summary>
+    /// <param name="server">The machine and its configuration, read when it was found.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>
+    /// <see langword="true"/> when the machine ran, or an earlier call shut it down for the same reason and did not
+    /// start it again, so <see cref="StartAfterChangeAsync"/> has to follow the change.
+    /// </returns>
+    /// <exception cref="ProxmoxMachineStateException">The machine is neither running nor stopped.</exception>
+    /// <exception cref="ProxmoxTaskFailedException">The shutdown task ended without success.</exception>
+    /// <exception cref="ProxmoxTimeoutException">The shutdown task was still running when the wait ran out.</exception>
+    public async Task<bool> StopForChangeAsync(ProxmoxServer server, CancellationToken ct)
+    {
+        if (server.Vm.Power == ProxmoxPower.Running)
+        {
+            await _tags.AddAsync(server.Vm.Node, server.Vm.Vmid, server.Config.Tags, ProxmoxMarkers.RestartTag, ct);
+        }
+
+        await EnsureStoppedAsync(server.Vm, ct);
+        return server.Vm.Power == ProxmoxPower.Running || server.IsRestartPending;
+    }
+
+    /// <summary>
+    /// Starts a machine that <see cref="StopForChangeAsync"/> took down, or that an earlier call left stopped, and then
+    /// removes the restart tag. The tag goes last, so a start that fails is tried again by the next call.
+    /// </summary>
+    /// <param name="server">The machine and its configuration, read when it was found.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>A task that completes when the machine runs and no longer carries the restart tag.</returns>
+    /// <exception cref="ProxmoxTaskFailedException">The start task ended without success.</exception>
+    /// <exception cref="ProxmoxTimeoutException">The start task was still running when the wait ran out.</exception>
+    public async Task StartAfterChangeAsync(ProxmoxServer server, CancellationToken ct)
+    {
+        await EnsureRunningAsync(server.Vm.Node, server.Vm.Vmid, ct);
+        var tags = ProxmoxTags.Add(server.Config.Tags, ProxmoxMarkers.RestartTag);
+        await _tags.RemoveAsync(server.Vm.Node, server.Vm.Vmid, tags, ProxmoxMarkers.RestartTag, ct);
+    }
+
     /// <summary>Sends the start and waits for it.</summary>
     /// <param name="node">The node the machine is on.</param>
     /// <param name="vmid">The id of the machine.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>A task that completes when the start task ended with success.</returns>
+    /// <exception cref="ProxmoxTaskFailedException">The start task ended without success.</exception>
+    /// <exception cref="ProxmoxTimeoutException">The start task was still running when the wait ran out.</exception>
     private async Task StartMachineAsync(string node, int vmid, CancellationToken ct)
     {
         var task = await _api.StartAsync(node, vmid, ct);

@@ -23,6 +23,15 @@ internal sealed record ProxmoxConfigChange(
     /// <summary>The text printed in place of the password.</summary>
     private const string Masked = "***";
 
+    /// <summary>The text printed for a member that is not set.</summary>
+    private const string NullText = "null";
+
+    /// <summary>The text between the name of a member and its value.</summary>
+    private const string Assign = " = ";
+
+    /// <summary>The text between two members.</summary>
+    private const string MemberSeparator = ", ";
+
     /// <summary>
     /// Prints the record without its secret member, so the generated <c>ToString</c> never reveals it.
     /// </summary>
@@ -30,12 +39,13 @@ internal sealed record ProxmoxConfigChange(
     /// <returns>Always <see langword="true"/>: members are written.</returns>
     private bool PrintMembers(StringBuilder builder)
     {
-        builder.Append("Cores = ").Append(Cores);
-        builder.Append(", MemoryMiB = ").Append(MemoryMiB);
-        builder.Append(", Tags = ").Append(Tags);
-        builder.Append(", CloudInitUser = ").Append(CloudInitUser);
-        builder.Append(", CloudInitPassword = ").Append(CloudInitPassword is null ? "null" : Masked);
-        builder.Append(", SshPublicKey = ").Append(SshPublicKey);
+        builder.Append(nameof(Cores)).Append(Assign).Append(Cores);
+        builder.Append(MemberSeparator).Append(nameof(MemoryMiB)).Append(Assign).Append(MemoryMiB);
+        builder.Append(MemberSeparator).Append(nameof(Tags)).Append(Assign).Append(Tags);
+        builder.Append(MemberSeparator).Append(nameof(CloudInitUser)).Append(Assign).Append(CloudInitUser);
+        builder.Append(MemberSeparator).Append(nameof(CloudInitPassword)).Append(Assign);
+        builder.Append(CloudInitPassword is null ? NullText : Masked);
+        builder.Append(MemberSeparator).Append(nameof(SshPublicKey)).Append(Assign).Append(SshPublicKey);
         return true;
     }
 }

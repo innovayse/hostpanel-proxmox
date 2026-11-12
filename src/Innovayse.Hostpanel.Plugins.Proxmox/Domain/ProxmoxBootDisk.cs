@@ -26,8 +26,20 @@ internal static class ProxmoxBootDisk
     /// <summary>The separator between the devices of a boot order.</summary>
     private const char DeviceSeparator = ';';
 
+    /// <summary>The key prefix of a SCSI disk.</summary>
+    private const string ScsiBus = "scsi";
+
+    /// <summary>The key prefix of a VirtIO disk.</summary>
+    private const string VirtioBus = "virtio";
+
+    /// <summary>The key prefix of a SATA disk.</summary>
+    private const string SataBus = "sata";
+
+    /// <summary>The key prefix of an IDE disk.</summary>
+    private const string IdeBus = "ide";
+
     /// <summary>The key prefixes of the disk buses a machine can boot from.</summary>
-    private static readonly string[] DiskBuses = ["scsi", "virtio", "sata", "ide"];
+    private static readonly string[] DiskBuses = [ScsiBus, VirtioBus, SataBus, IdeBus];
 
     /// <summary>Finds the first disk in the boot order that has a size.</summary>
     /// <param name="configuration">The scalar members of the machine's configuration, by key.</param>

@@ -15,9 +15,6 @@ internal static class ProxmoxProblems
     /// <summary>The status is not a success.</summary>
     public const string UnexpectedStatus = "unexpected status";
 
-    /// <summary>The token was refused after the plugin had already changed something.</summary>
-    public const string RefusedAfterChange = "the token was refused after a change was made";
-
     /// <summary>The version answer holds no version.</summary>
     public const string NoVersion = "the answer holds no version";
 

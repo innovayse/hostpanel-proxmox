@@ -20,6 +20,18 @@ internal static class ProxmoxSizes
     /// <summary>The factor of a size that has no unit letter, which is a plain number of bytes.</summary>
     private const long NoUnit = 0;
 
+    /// <summary>The letter of a size in KiB.</summary>
+    private const char KiBLetter = 'K';
+
+    /// <summary>The letter of a size in MiB.</summary>
+    private const char MiBLetter = 'M';
+
+    /// <summary>The letter of a size in GiB.</summary>
+    private const char GiBLetter = 'G';
+
+    /// <summary>The letter of a size in TiB.</summary>
+    private const char TiBLetter = 'T';
+
     /// <summary>Reads a size such as <c>32G</c>, <c>512M</c> or <c>1T</c>.</summary>
     /// <param name="text">The size text of a disk entry, or <see langword="null"/>.</param>
     /// <returns>
@@ -61,10 +73,10 @@ internal static class ProxmoxSizes
     {
         return unit switch
         {
-            'K' => BytesPerKiB,
-            'M' => BytesPerMiB,
-            'G' => BytesPerGiB,
-            'T' => BytesPerTiB,
+            KiBLetter => BytesPerKiB,
+            MiBLetter => BytesPerMiB,
+            GiBLetter => BytesPerGiB,
+            TiBLetter => BytesPerTiB,
             _ => NoUnit,
         };
     }

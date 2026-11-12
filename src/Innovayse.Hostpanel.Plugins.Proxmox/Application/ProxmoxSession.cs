@@ -5,10 +5,14 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Application;
 
 /// <summary>
 /// Everything the plugin can do on one Proxmox VE cluster, wired to one client. The host sends the server with every
-/// call and the plugin keeps no state, so a session lives for one call.
+/// call and the plugin keeps no state, so a session lives for one call. Every part works through a
+/// <see cref="ProxmoxChangeTracker"/>, so the session knows whether the call has changed anything.
 /// </summary>
 internal sealed class ProxmoxSession
 {
+    /// <summary>Hands the calls to the client and records the ones that change something.</summary>
+    private readonly ProxmoxChangeTracker _changes;
+
     /// <summary>Initializes the session.</summary>
     /// <param name="api">The client of the cluster.</param>
     /// <param name="plansText">The text of the plans setting, or <see langword="null"/> when none is saved.</param>
@@ -17,13 +21,20 @@ internal sealed class ProxmoxSession
     /// <param name="logger">Structured logger.</param>
     public ProxmoxSession(IProxmoxApi api, string? plansText, TimeProvider time, ProxmoxTiming timing, ILogger logger)
     {
-        var waiter = new ProxmoxWaiter(api, time, timing);
-        var inventory = new ProxmoxInventory(api);
-        var tags = new ProxmoxTagWriter(api);
-        Power = new ProxmoxPowerControl(api, waiter, inventory, tags, logger);
-        Lifecycle = new ProxmoxLifecycle(api, waiter, inventory, Power, tags, plansText, logger);
-        Reports = new ProxmoxReports(api, inventory, plansText, time, logger);
+        _changes = new ProxmoxChangeTracker(api);
+        var waiter = new ProxmoxWaiter(_changes, time, timing);
+        var inventory = new ProxmoxInventory(_changes);
+        var tags = new ProxmoxTagWriter(_changes);
+        Power = new ProxmoxPowerControl(_changes, waiter, inventory, tags, logger);
+        Lifecycle = new ProxmoxLifecycle(_changes, waiter, inventory, Power, tags, plansText, logger);
+        Reports = new ProxmoxReports(_changes, inventory, plansText, time, logger);
     }
+
+    /// <summary>
+    /// Gets a value indicating whether the call has changed something on the cluster, which decides whether a rejected
+    /// token is a refusal or an unfinished operation.
+    /// </summary>
+    public bool HasChanged => _changes.HasChanged;
 
     /// <summary>Gets the power operations.</summary>
     public ProxmoxPowerControl Power { get; }

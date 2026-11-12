@@ -1,5 +1,5 @@
-using Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure;
 using Innovayse.Hostpanel.Plugins.Proxmox.Domain.Exceptions;
+using Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure;
 
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Tests.Infrastructure;
 
@@ -37,10 +37,18 @@ public sealed class ProxmoxReplyReaderTests
         Assert.Equal(101, reply.Items[1].Integer("vmid"));
     }
 
-    /// <summary>A string or a number data is the value, and a null data is empty.</summary>
+    /// <summary>A string or a number data is the value, and a null or boolean data is empty.</summary>
     [Fact]
     public void Read_ScalarAndNullData_AreHandled()
     {
+        foreach (var body in new[] { "{\"data\":true}", "{\"data\":false}" })
+        {
+            var flag = ProxmoxReplyReader.Read("op", 200, body);
+            Assert.Null(flag.Value);
+            Assert.Null(flag.Object);
+            Assert.Empty(flag.Items);
+        }
+
         Assert.Equal("UPID:x", ProxmoxReplyReader.Read("op", 200, "{\"data\":\"UPID:x\"}").Value);
         Assert.Equal("100", ProxmoxReplyReader.Read("op", 200, "{\"data\":100}").Value);
         var empty = ProxmoxReplyReader.Read("op", 200, "{\"data\":null}");

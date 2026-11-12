@@ -4,8 +4,8 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Domain.Exceptions;
 
 /// <summary>
 /// A call to Proxmox VE ended in a way that leaves the outcome unknown: it answered with an unexpected status, or with
-/// something that is not its JSON API, or the token stopped being accepted after a change was already made. The message
-/// names the call and the HTTP status and nothing else: no response body, no address, no token and no machine name.
+/// something that is not its JSON API. The message names the call and the HTTP status and nothing else: no response
+/// body, no address, no token and no machine name.
 /// </summary>
 internal sealed class ProxmoxApiException : Exception
 {

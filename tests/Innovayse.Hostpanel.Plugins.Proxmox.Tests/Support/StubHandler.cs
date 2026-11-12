@@ -23,8 +23,10 @@ internal sealed class StubHandler : HttpMessageHandler
         HttpRequestMessage request,
         CancellationToken cancellationToken)
     {
-        var response = new HttpResponseMessage(
-            HttpStatusCode.OK) { Content = new StringContent(_body, Encoding.UTF8, "application/json") };
+        var response = new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(_body, Encoding.UTF8, "application/json"),
+        };
         return Task.FromResult(response);
     }
 }

@@ -47,7 +47,7 @@ public sealed class ProxmoxCreateTests
                 "POST nodes/pve1/qemu/100/status/start",
                 "PUT nodes/pve1/qemu/100/config",
             },
-            Harness.Cluster.Changes.Select(change => $"{change.Method} {change.Path}").ToArray());
+            Harness.Cluster.ChangeLines);
     }
 
     /// <summary>A public key is sent URL encoded, as the platform reads it.</summary>
@@ -116,7 +116,7 @@ public sealed class ProxmoxCreateTests
     {
         Harness.Cluster.LockReads = 2;
         Harness.Cluster.LoseAnswerWhen = request => request.Path.EndsWith("/clone", StringComparison.Ordinal);
-        await Assert.ThrowsAsync<HttpRequestException>(
+        await Assert.ThrowsAsync<ProxmoxUnreachableException>(
             () => Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None));
         Harness.Cluster.LoseAnswerWhen = null;
 
@@ -156,6 +156,23 @@ public sealed class ProxmoxCreateTests
         Assert.Empty(Harness.Cluster.Changes);
     }
 
+    /// <summary>
+    /// Two machines hold the name, a stranger listed first and the one made for the service second: the create finds
+    /// its own machine instead of refusing because the stranger came first.
+    /// </summary>
+    [Fact]
+    public async Task Create_StrangerAndOwnMachineShareTheName_ResumesTheOwnMachine()
+    {
+        Harness.Cluster.AddStranger(99, "web-01");
+        Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId);
+
+        var result = await Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.AlreadyApplied, result.Outcome);
+        Assert.Equal("100", result.Value?.ProvisioningRef);
+        Assert.Empty(Harness.Cluster.Changes);
+    }
+
     /// <summary>A machine made for another service of the host under the same name is refused too.</summary>
     [Fact]
     public async Task Create_NameHeldByAnotherService_IsRefusedAsNameInvalid()
@@ -177,9 +194,7 @@ public sealed class ProxmoxCreateTests
     [InlineData("web.example")]
     public async Task Create_InvalidName_NeverCallsTheCluster(string name)
     {
-        var result = await Harness.Provider.CreateServerAsync(
-            ProviderHarness.Create(name),
-            CancellationToken.None);
+        var result = await Harness.Provider.CreateServerAsync(ProviderHarness.Create(name), CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
         Assert.Equal(PanelRefusalReason.NameInvalid, result.Reason);
@@ -230,7 +245,7 @@ public sealed class ProxmoxCreateTests
 
     /// <summary>
     /// A token that is refused after the clone was made is not a refusal: part of the work is done, so the call throws
-    /// and the host retries.
+    /// the rejection and the host retries.
     /// </summary>
     /// <param name="status">The status of the refusal.</param>
     [Theory]
@@ -240,7 +255,7 @@ public sealed class ProxmoxCreateTests
     {
         Harness.Cluster.StatusWhen = request => request.Method == HttpMethod.Put ? status : null;
 
-        await Assert.ThrowsAsync<ProxmoxApiException>(
+        await Assert.ThrowsAsync<ProxmoxAccessDeniedException>(
             () => Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None));
 
         Assert.Equal(1, Harness.Cluster.Count(HttpMethod.Post, "/clone"));

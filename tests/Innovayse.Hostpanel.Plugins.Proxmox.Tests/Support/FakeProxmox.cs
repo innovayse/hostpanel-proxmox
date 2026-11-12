@@ -25,8 +25,8 @@ internal sealed class FakeProxmox : HttpMessageHandler
     private const string SampleVersion = "8.2.4";
 
     /// <summary>
-    /// The exit status of a task that failed; it carries a sentence that echoes what the caller sent, as the real
-    /// log does.
+    /// The exit status of a task that failed; it carries a sentence that echoes what the caller sent, as the real log
+    /// does.
     /// </summary>
     private const string FailedExit = "clone failed: hostname 'secret-looking-name' is not allowed";
 
@@ -58,6 +58,12 @@ internal sealed class FakeProxmox : HttpMessageHandler
     public bool TasksNeverEnd { get; set; }
 
     /// <summary>
+    /// Gets or sets the kind of task that never ends, such as <c>qmclone</c> or <c>qmdestroy</c>, while every other
+    /// kind ends as usual; <see langword="null"/> for none.
+    /// </summary>
+    public string? HangingTaskKind { get; set; }
+
+    /// <summary>
     /// Gets or sets a status that every request is answered with, or <see langword="null"/> to answer normally.
     /// </summary>
     public int? ForcedStatus { get; set; }
@@ -86,6 +92,11 @@ internal sealed class FakeProxmox : HttpMessageHandler
 
     /// <summary>Gets the requests that change something, in order.</summary>
     public IEnumerable<RecordedRequest> Changes => Requests.Where(request => request.Method != HttpMethod.Get);
+
+    /// <summary>
+    /// Gets the requests that change something as text, in order: the method, a space and the path.
+    /// </summary>
+    public string[] ChangeLines => Changes.Select(change => $"{change.Method} {change.Path}").ToArray();
 
     /// <summary>Adds a template.</summary>
     /// <param name="vmid">The id.</param>
@@ -191,7 +202,7 @@ internal sealed class FakeProxmox : HttpMessageHandler
 
         if (Unreachable)
         {
-            throw new HttpRequestException("The cluster cannot be reached.");
+            throw new HttpRequestException($"No connection could be made to {ProviderHarness.Host}:8006.");
         }
 
         if (ForcedStatus is { } forced)
@@ -207,7 +218,7 @@ internal sealed class FakeProxmox : HttpMessageHandler
         var response = Route(recorded);
         if (LoseAnswerWhen?.Invoke(recorded) == true)
         {
-            throw new HttpRequestException("The answer was lost.");
+            throw new HttpRequestException($"The answer from {ProviderHarness.Host} was lost.");
         }
 
         return response;
@@ -643,7 +654,7 @@ internal sealed class FakeProxmox : HttpMessageHandler
             return Failure();
         }
 
-        if (TasksNeverEnd || task.PollsLeft > 0)
+        if (TasksNeverEnd || IsHanging(upid) || task.PollsLeft > 0)
         {
             task.PollsLeft--;
             return Data(new Dictionary<string, object?> { ["status"] = "running" });
@@ -651,6 +662,14 @@ internal sealed class FakeProxmox : HttpMessageHandler
 
         return Data(
             new Dictionary<string, object?> { ["status"] = "stopped", ["exitstatus"] = FailTasks ? FailedExit : "OK" });
+    }
+
+    /// <summary>Tells whether a task is of the kind that never ends.</summary>
+    /// <param name="upid">The task id, which holds the kind between colons.</param>
+    /// <returns><see langword="true"/> when the task is of <see cref="HangingTaskKind"/>.</returns>
+    private bool IsHanging(string upid)
+    {
+        return HangingTaskKind is not null && upid.Contains(":" + HangingTaskKind + ":", StringComparison.Ordinal);
     }
 
     /// <summary>The state of one task.</summary>

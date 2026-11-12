@@ -71,7 +71,7 @@ public sealed class ProxmoxSecretsTests
         Assert.IsType<ProxmoxApiException>(exception);
         Assert.DoesNotContain(NewPassword, exception.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain(ProviderHarness.TokenSecret, exception.ToString(), StringComparison.Ordinal);
-        Assert.DoesNotContain("pve.example.test", exception.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain(ProviderHarness.Host, exception.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain(NewPassword, string.Join('\n', Harness.Log.Lines), StringComparison.Ordinal);
     }
 }

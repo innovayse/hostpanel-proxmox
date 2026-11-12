@@ -6,11 +6,17 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 internal sealed record ProxmoxServer(ProxmoxVm Vm, ProxmoxVmConfig Config)
 {
     /// <summary>
-    /// Gets a value indicating whether the plugin finished making the machine, which is when it carries the
-    /// managed tag.
+    /// Gets a value indicating whether the plugin finished making the machine, which is when it carries the managed
+    /// tag.
     /// </summary>
     public bool IsReady => ProxmoxMarkers.IsManaged(Config.Tags);
 
     /// <summary>Gets a value indicating whether the host has the server suspended.</summary>
     public bool IsSuspended => ProxmoxMarkers.IsSuspended(Config.Tags);
+
+    /// <summary>
+    /// Gets a value indicating whether an earlier plan change or password reset shut the server down and did not start
+    /// it again.
+    /// </summary>
+    public bool IsRestartPending => ProxmoxMarkers.IsRestartPending(Config.Tags);
 }

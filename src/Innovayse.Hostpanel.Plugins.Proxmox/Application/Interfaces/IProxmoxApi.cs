@@ -5,9 +5,12 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Application.Interfaces;
 
 /// <summary>
 /// The calls the plugin makes to one Proxmox VE cluster, in the plugin's own terms. A token the platform does not
-/// accept is a <see cref="Domain.Exceptions.ProxmoxAccessDeniedException"/>; any other failure, and any answer that is
-/// not the platform's API, is an exception too, because the outcome is then unknown and the host retries. A call that
-/// starts an asynchronous task returns it, and the caller waits for it.
+/// accept (HTTP 401 or 403) is always a <see cref="Domain.Exceptions.ProxmoxAccessDeniedException"/>, whether or not an
+/// earlier call changed something: the caller knows what it has written, and it decides whether the rejection is a
+/// refusal or an unfinished operation. A cluster that gives no answer is a
+/// <see cref="Domain.Exceptions.ProxmoxUnreachableException"/>. Any other failure, and any answer that is not the
+/// platform's API, is an exception too, because the outcome is then unknown and the host retries. A call that starts an
+/// asynchronous task returns it, and the caller waits for it.
 /// </summary>
 internal interface IProxmoxApi
 {

@@ -139,6 +139,22 @@ public sealed class ProxmoxReportsTests
     }
 
     /// <summary>
+    /// A server in a state other than running or stopped is reported with no state, since the host has no word for it,
+    /// and the figures are still given.
+    /// </summary>
+    [Fact]
+    public async Task Usage_PausedServer_ReportsNoState()
+    {
+        Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId).Paused = true;
+
+        var result = await Harness.Provider.GetServerUsageAsync(ProviderHarness.Account(100), CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
+        Assert.Null(result.Value?.State);
+        Assert.Equal(25.0, result.Value?.CpuPercent);
+    }
+
+    /// <summary>
     /// The listing names the plan a server is on when exactly one plan fits it, shows suspension, and lists only
     /// machines the plugin made: templates, containers and other machines are left out.
     /// </summary>
