@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "proxmox",
   "name": "Proxmox VE",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "Innovayse",
   "description": "Virtual servers on Proxmox VE: QEMU machines cloned from a template, with power, plan changes, root password, rebuild, usage, image and plan lists and server listing.",
   "type": "Provisioning",

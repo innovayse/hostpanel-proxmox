@@ -1,3 +1,4 @@
+using Hostpanel.Sdk.Plugins.Http;
 using Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure;
 using Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure.Configuration;
 
@@ -15,7 +16,8 @@ internal static class Clients
     {
         var endpoint = ProxmoxEndpoint.TryCreate(ProviderHarness.Server());
         return new ProxmoxApiClient(
-            new HttpClient(handler, disposeHandler: false),
-            endpoint ?? throw new InvalidOperationException("The sample server is usable."));
+            new HttpClient(new RequestNamingHandler(handler), disposeHandler: false),
+            endpoint ?? throw new InvalidOperationException("The sample server is usable."),
+            new PluginHttp(TimeProvider.System));
     }
 }

@@ -10,7 +10,7 @@ references only the published `Hostpanel.Sdk` package and implements `IVirtualSe
 
 - Plugin id: `proxmox`, type `Provisioning`, capabilities `virtualServer` and `virtualServerList`, server module
   `proxmox`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.6.0** from nuget.org, pinned in `Directory.Packages.props`.
+- SDK: `Hostpanel.Sdk` **3.7.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
@@ -150,8 +150,11 @@ on a test cluster before the first release:
   lists `virtualServer`, and maps `ServerModule` to a fixed enum and not to the plugin's `serverModules` id.
   `PanelServerConnection` has no member for a token id and a secret as a pair, so the token id goes in the user name
   and the secret in the API token.
-- Proxmox VE's default certificate is self signed. The host's transport has to trust it, or the operator has to install
-  a trusted certificate.
+- Proxmox VE's default certificate is self signed. Whether to trust it is the operator's decision, made per server: turn
+  on the setting "accept a self signed certificate" for the server in Hostpanel. The host then trusts the certificate
+  of that one host name and port and of nothing else, and the plugin creates its client with
+  `IPanelTransport.CreateClient(PanelServerConnection)` to get that. With the setting off, the cluster has to serve a
+  certificate the host trusts.
 
 ## Development
 
