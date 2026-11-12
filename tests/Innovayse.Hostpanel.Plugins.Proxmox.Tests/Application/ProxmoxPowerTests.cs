@@ -112,6 +112,92 @@ public sealed class ProxmoxPowerTests
         Assert.Equal(0, Harness.Cluster.Count(HttpMethod.Put, "/config"));
     }
 
+    /// <summary>
+    /// A stop of a server that a half done change left stopped and marked is final: the mark is removed, other tags are
+    /// kept, and the answer is still that the server was stopped already.
+    /// </summary>
+    [Fact]
+    public async Task Stop_StoppedServerWithRestartTag_RemovesTheTag()
+    {
+        var machine = Harness.Cluster.AddServer(
+            100,
+            "web-01",
+            ProviderHarness.ServiceId,
+            running: false,
+            tags: "prod;hostpanel;hostpanel-restart");
+
+        var result = await Harness.Provider.StopServerAsync(ProviderHarness.Account(100), CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.AlreadyApplied, result.Outcome);
+        Assert.False(machine.Running);
+        Assert.Equal("prod;hostpanel", machine.Tags);
+    }
+
+    /// <summary>A stopped server with no restart tag is stopped again without a write to its configuration.</summary>
+    [Fact]
+    public async Task Stop_StoppedServerWithoutRestartTag_ChangesNothing()
+    {
+        Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId, running: false);
+
+        var result = await Harness.Provider.StopServerAsync(ProviderHarness.Account(100), CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.AlreadyApplied, result.Outcome);
+        Assert.Empty(Harness.Cluster.Changes);
+    }
+
+    /// <summary>A server that runs and still carries the restart mark is stopped and loses the mark.</summary>
+    [Fact]
+    public async Task Stop_RunningServerWithRestartTag_StopsItAndRemovesTheTag()
+    {
+        var machine = Harness.Cluster.AddServer(
+            100,
+            "web-01",
+            ProviderHarness.ServiceId,
+            tags: "hostpanel;hostpanel-restart");
+
+        var result = await Harness.Provider.StopServerAsync(ProviderHarness.Account(100), CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
+        Assert.False(machine.Running);
+        Assert.Equal("hostpanel", machine.Tags);
+    }
+
+    /// <summary>A suspension of a server marked for a restart swaps the mark for the suspension in one write.</summary>
+    [Fact]
+    public async Task Suspend_ServerWithRestartTag_ReplacesTheTagInOneWrite()
+    {
+        var machine = Harness.Cluster.AddServer(
+            100,
+            "web-01",
+            ProviderHarness.ServiceId,
+            running: false,
+            tags: "hostpanel;hostpanel-restart");
+
+        var result = await Harness.Provider.SuspendServerAsync(ProviderHarness.Suspend(100), CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
+        Assert.False(machine.Running);
+        Assert.Equal("hostpanel;hostpanel-suspended", machine.Tags);
+        Assert.Equal(1, Harness.Cluster.Count(HttpMethod.Put, "/config"));
+    }
+
+    /// <summary>A server that is suspended and stopped but still marked for a restart loses the restart mark.</summary>
+    [Fact]
+    public async Task Suspend_SuspendedStoppedServerWithRestartTag_RemovesTheRestartTag()
+    {
+        var machine = Harness.Cluster.AddServer(
+            100,
+            "web-01",
+            ProviderHarness.ServiceId,
+            running: false,
+            tags: "hostpanel;hostpanel-suspended;hostpanel-restart");
+
+        var result = await Harness.Provider.SuspendServerAsync(ProviderHarness.Suspend(100), CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.AlreadyApplied, result.Outcome);
+        Assert.Equal("hostpanel;hostpanel-suspended", machine.Tags);
+    }
+
     /// <summary>Unsuspending lifts the tag and does not power the server on; other tags are kept.</summary>
     [Fact]
     public async Task Unsuspend_KeepsOtherTagsAndDoesNotStart()

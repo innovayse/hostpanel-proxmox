@@ -6,6 +6,14 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A stop or a suspend by the client is final: it removes the restart tag, also from a server that is stopped already, so
+  a later plan change or password reset never starts a server the client stopped. A suspend swaps the restart tag for
+  the suspended tag in one write.
+- A connection that breaks while the body of an answer is read is now an unreachable-cluster exception, like one that
+  breaks while the request is sent, instead of the raw transport exception.
+
 ## [1.0.0] - 2026-11-12
 
 ### Added
