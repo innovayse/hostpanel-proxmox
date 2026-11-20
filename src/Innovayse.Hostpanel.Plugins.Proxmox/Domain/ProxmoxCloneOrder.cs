@@ -8,4 +8,9 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 /// <param name="Description">
 /// The description of the new machine; it carries the marker that tells the plugin's own machines from other ones.
 /// </param>
-internal sealed record ProxmoxCloneOrder(int NewVmid, string? Name, string Description);
+/// <param name="Placement">Where the clone goes; every choice left to the platform when it is not given.</param>
+internal sealed record ProxmoxCloneOrder(
+    int NewVmid,
+    string? Name,
+    string Description,
+    ProxmoxPlacement? Placement = null);

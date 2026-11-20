@@ -21,7 +21,11 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Application;
 /// </summary>
 internal sealed class ProxmoxLifecycle
 {
-    /// <summary>The user the root password is set for through the cloud-init drive.</summary>
+    /// <summary>
+    /// The user the root password is set for through the cloud-init drive. The contract of a virtual server is the
+    /// password of the machine's administrator, and on the Linux cloud images a template is made from that is
+    /// <c>root</c>; the guest image may keep the account disabled, which the README says.
+    /// </summary>
     private const string RootUser = "root";
 
     /// <summary>The platform the machines are made on.</summary>
@@ -39,10 +43,22 @@ internal sealed class ProxmoxLifecycle
     /// <summary>Writes the managed tag.</summary>
     private readonly ProxmoxTagWriter _tags;
 
+    /// <summary>What the plugin remembers about the machines: the restart that is due, the rebuild that runs.</summary>
+    private readonly IProxmoxMarks _marks;
+
+    /// <summary>The identity of this installation, which the description and the tag of a machine carry.</summary>
+    private readonly string _installation;
+
     /// <summary>
     /// The text of the plans setting, read each time it is needed so a settings mistake only stops what needs a plan.
     /// </summary>
     private readonly string? _plansText;
+
+    /// <summary>
+    /// The placement settings as text, read when a clone is made, so a mistake in them only stops a create or a
+    /// rebuild.
+    /// </summary>
+    private readonly ProxmoxPlacementSettings _placement;
 
     /// <summary>Structured logger; it receives ids and never a name, a password or a platform sentence.</summary>
     private readonly ILogger _logger;
@@ -53,7 +69,10 @@ internal sealed class ProxmoxLifecycle
     /// <param name="inventory">Finds the machine of a service.</param>
     /// <param name="power">Starts and stops the machines.</param>
     /// <param name="tags">Writes the managed tag.</param>
+    /// <param name="marks">What the plugin remembers about the machines.</param>
+    /// <param name="installation">The identity of this installation.</param>
     /// <param name="plansText">The text of the plans setting, or <see langword="null"/> when none is saved.</param>
+    /// <param name="placement">The placement settings of a clone, as the operator saved them.</param>
     /// <param name="logger">Structured logger.</param>
     public ProxmoxLifecycle(
         IProxmoxApi api,
@@ -61,7 +80,10 @@ internal sealed class ProxmoxLifecycle
         ProxmoxInventory inventory,
         ProxmoxPowerControl power,
         ProxmoxTagWriter tags,
+        IProxmoxMarks marks,
+        string installation,
         string? plansText,
+        ProxmoxPlacementSettings placement,
         ILogger logger)
     {
         _api = api;
@@ -69,7 +91,10 @@ internal sealed class ProxmoxLifecycle
         _inventory = inventory;
         _power = power;
         _tags = tags;
+        _marks = marks;
+        _installation = installation;
         _plansText = plansText;
+        _placement = placement;
         _logger = logger;
     }
 
@@ -125,22 +150,34 @@ internal sealed class ProxmoxLifecycle
             return ValueResult<VirtualServerInstance, PanelRefusalReason>.Refused(PanelRefusalReason.ImageUnknown);
         }
 
+        // Read before the id is taken: a mistake in the settings must stop a create before anything changes.
+        var placement = _placement.Read();
         var vmid = await _api.NextIdAsync(ct);
-        var order = new ProxmoxCloneOrder(vmid, context.Name, ProxmoxMarkers.Description(context.Service.ServiceId));
+        var order = new ProxmoxCloneOrder(
+            vmid,
+            context.Name,
+            ProxmoxMarkers.Description(_installation, context.Service.ServiceId),
+            placement);
         var clone = await _api.CloneAsync(template.Node, template.Vmid, order, ct);
         await _waiter.WaitForTaskAsync(clone, ct);
-        await FinishAsync(template.Node, vmid, plan.Sizing, context.RootPassword, context.SshPublicKey, ct);
+        await FinishAsync(
+            placement.NodeOf(template.Node),
+            vmid,
+            plan.Sizing,
+            context.RootPassword,
+            context.SshPublicKey,
+            ct);
         _logger.LogInformation(ProxmoxLogMessages.Created, vmid, context.Service.ServiceId);
         return ValueResult<VirtualServerInstance, PanelRefusalReason>.Done(Instance(vmid));
     }
 
     /// <summary>
     /// Reinstalls a server from a template. Proxmox VE cannot reinstall a machine in place, so the machine is deleted
-    /// and cloned again under the same id, name and description, and given the size it had. The clone carries that size
-    /// in its description from the moment it exists. A call that stops after the delete began is logged and ends as a
-    /// <see cref="ProxmoxRebuildIncompleteException"/>; its retry finds the unfinished clone, if there is one, and
-    /// carries it on with the recorded size, without deleting it. When the clone was never made, nothing on the
-    /// platform records the size or the rebuild, and the retry answers <c>NotFound</c>.
+    /// and cloned again under the same id, name and description, and given the size it had. The size and the name are
+    /// written to the plugin store before the delete, so a retry always continues: a call that stops after the delete
+    /// began is logged and ends as a <see cref="ProxmoxRebuildIncompleteException"/>, and its retry carries on the
+    /// unfinished clone, or makes the clone when the machine is gone, from what the store recorded, without deleting
+    /// anything twice. The record is cleared when the new machine is finished.
     /// </summary>
     /// <param name="context">The platform, the service, the image and the root password.</param>
     /// <param name="ct">Cancellation token.</param>
@@ -178,10 +215,24 @@ internal sealed class ProxmoxLifecycle
                 PanelRefusalReason.PasswordRejected);
         }
 
-        var server = await _inventory.FindOwnedAsync(context.Service, ct);
-        if (server is null)
+        if (!ProxmoxVmIds.TryParse(context.Service.ProvisioningRef, out var vmid))
         {
             return ValueResult<VirtualServerRootPassword, PanelRefusalReason>.NotFound();
+        }
+
+        var machines = await _api.ListMachinesAsync(ct);
+        var server = await _inventory.FindOwnedAmongAsync(
+            machines.Where(candidate => candidate.Vmid == vmid),
+            context.Service.ServiceId,
+            ct);
+        var intent = await _marks.ReadRebuildAsync(vmid, ct);
+        var template = ProxmoxInventory.FindTemplate(machines, templateVmid);
+        if (server is null)
+        {
+            // The old machine is gone. Only a rebuild that deleted it leaves an intent, and that rebuild is carried on.
+            return intent is null
+                ? ValueResult<VirtualServerRootPassword, PanelRefusalReason>.NotFound()
+                : await CarryOnDeletedAsync(template, vmid, intent, context, ct);
         }
 
         if (server.IsSuspended)
@@ -189,30 +240,25 @@ internal sealed class ProxmoxLifecycle
             return ValueResult<VirtualServerRootPassword, PanelRefusalReason>.Refused(PanelRefusalReason.AccessDenied);
         }
 
-        var recorded = server.IsReady ? null : ProxmoxMarkers.RecordedSizing(server.Config.Description);
-        if (recorded is { } sizing)
+        if (!server.IsReady && intent is not null)
         {
             // An earlier rebuild cloned this machine and stopped before it was complete: it is carried on and never
-            // deleted again, since the size it must get is the one its description records.
+            // deleted again, since the size it must get is the one the intent records.
             await GuardRebuildAsync(
-                server.Vm.Vmid,
+                vmid,
                 context.Service.ServiceId,
-                () => FinishAsync(server.Vm.Node, server.Vm.Vmid, sizing, context.RootPassword, null, ct));
+                () => FinishAsync(server.Vm.Node, vmid, intent.Sizing, context.RootPassword, null, ct));
+        }
+        else if (template is null)
+        {
+            return ValueResult<VirtualServerRootPassword, PanelRefusalReason>.Refused(PanelRefusalReason.ImageUnknown);
         }
         else
         {
-            var template = ProxmoxInventory.FindTemplate(await _api.ListMachinesAsync(ct), templateVmid);
-            if (template is null)
-            {
-                return ValueResult<VirtualServerRootPassword, PanelRefusalReason>.Refused(
-                    PanelRefusalReason.ImageUnknown);
-            }
-
             await ReplaceAsync(server, template, context, ct);
         }
 
-        _logger.LogInformation(ProxmoxLogMessages.Rebuilt, server.Vm.Vmid, context.Service.ServiceId);
-        return ValueResult<VirtualServerRootPassword, PanelRefusalReason>.Done(new VirtualServerRootPassword(null));
+        return await RebuiltAsync(vmid, context.Service.ServiceId, ct);
     }
 
     /// <summary>
@@ -332,8 +378,9 @@ internal sealed class ProxmoxLifecycle
 
     /// <summary>
     /// Deletes a server and its disks. A server that is already gone is the wanted state and answers
-    /// <c>AlreadyApplied</c>. A server that is neither running nor stopped is refused, since it cannot be shut down for
-    /// the delete; the host may ask again once it has settled.
+    /// <c>AlreadyApplied</c>. What the plugin kept for the machine in its store is cleared, after a delete and when the
+    /// machine was gone already, so the keys do not pile up. A server that is neither running nor stopped is refused,
+    /// since it cannot be shut down for the delete; the host may ask again once it has settled.
     /// </summary>
     /// <param name="context">The platform, the service and the host's reason.</param>
     /// <param name="ct">Cancellation token.</param>
@@ -350,6 +397,12 @@ internal sealed class ProxmoxLifecycle
         var server = await _inventory.FindOwnedAsync(context.Service, ct);
         if (server is null)
         {
+            // Gone already, or never the host's: whatever the plugin kept for the id is of no use any more.
+            if (ProxmoxVmIds.TryParse(context.Service.ProvisioningRef, out var gone))
+            {
+                await _marks.ClearAllAsync(gone, ct);
+            }
+
             return PanelActionResult.AlreadyDone();
         }
 
@@ -360,6 +413,7 @@ internal sealed class ProxmoxLifecycle
 
         await _power.EnsureStoppedAsync(server.Vm, ct);
         await DeleteAsync(server.Vm, ct);
+        await _marks.ClearAllAsync(server.Vm.Vmid, ct);
         _logger.LogInformation(ProxmoxLogMessages.Terminated, server.Vm.Vmid, context.Service.ServiceId);
         return PanelActionResult.Done();
     }
@@ -367,7 +421,8 @@ internal sealed class ProxmoxLifecycle
     /// <summary>
     /// Replaces a stopped machine by a new one from the template: stops the old one, which can still fail without
     /// losing anything, and then deletes it and clones the template under the same id, name and description. The
-    /// description carries the size the old machine had. Whatever stops the work after the delete began ends as a
+    /// description names the installation and the service. What the new machine gets (the size and the name of the old
+    /// one) is recorded in the plugin store before the delete. Whatever stops the work after the delete began ends as a
     /// <see cref="ProxmoxRebuildIncompleteException"/>.
     /// </summary>
     /// <param name="server">The machine to replace, with its configuration.</param>
@@ -388,20 +443,106 @@ internal sealed class ProxmoxLifecycle
         VirtualServerRebuildContext context,
         CancellationToken ct)
     {
-        var sizing = SizingOf(server);
+        var intent = new ProxmoxRebuildIntent(SizingOf(server), server.Vm.Name);
+
+        // Read before anything is deleted: a mistake in the settings must never stop a rebuild half way.
+        var placement = _placement.Read();
         await _power.EnsureStoppedAsync(server.Vm, ct);
+
+        // Recorded before the delete, so a retry that finds the machine gone or half made always has what it needs.
+        await _marks.RecordRebuildAsync(server.Vm.Vmid, intent, ct);
         await GuardRebuildAsync(
             server.Vm.Vmid,
             context.Service.ServiceId,
             async () =>
             {
                 await DeleteAsync(server.Vm, ct);
-                var description = ProxmoxMarkers.Description(context.Service.ServiceId, sizing);
-                var order = new ProxmoxCloneOrder(server.Vm.Vmid, server.Vm.Name, description);
-                var clone = await _api.CloneAsync(template.Node, template.Vmid, order, ct);
-                await _waiter.WaitForTaskAsync(clone, ct);
-                await FinishAsync(template.Node, server.Vm.Vmid, sizing, context.RootPassword, null, ct);
+                await CloneAndFinishAsync(template, server.Vm.Vmid, intent, placement, context, ct);
             });
+    }
+
+    /// <summary>
+    /// Carries on a rebuild that deleted the old machine and stopped before the clone existed: nothing is left on the
+    /// platform, so the clone is made from what the intent recorded.
+    /// </summary>
+    /// <param name="template">The template to clone, or <see langword="null"/> when no template has the id.</param>
+    /// <param name="vmid">The id of the machine.</param>
+    /// <param name="intent">What the earlier rebuild recorded.</param>
+    /// <param name="context">The rebuild.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>
+    /// <c>Succeeded</c> with no generated password, or a refusal for an image the cluster does not have, which leaves
+    /// the intent for the next try.
+    /// </returns>
+    /// <exception cref="ProxmoxRebuildIncompleteException">The work stopped.</exception>
+    private async Task<ValueResult<VirtualServerRootPassword, PanelRefusalReason>> CarryOnDeletedAsync(
+        ProxmoxVm? template,
+        int vmid,
+        ProxmoxRebuildIntent intent,
+        VirtualServerRebuildContext context,
+        CancellationToken ct)
+    {
+        if (template is null)
+        {
+            return ValueResult<VirtualServerRootPassword, PanelRefusalReason>.Refused(PanelRefusalReason.ImageUnknown);
+        }
+
+        var placement = _placement.Read();
+        await GuardRebuildAsync(
+            vmid,
+            context.Service.ServiceId,
+            () => CloneAndFinishAsync(template, vmid, intent, placement, context, ct));
+        return await RebuiltAsync(vmid, context.Service.ServiceId, ct);
+    }
+
+    /// <summary>
+    /// Clones the template under the id and the name of the machine a rebuild deleted, and takes the clone to the end
+    /// of a create with the size the intent recorded.
+    /// </summary>
+    /// <param name="template">The template to clone.</param>
+    /// <param name="vmid">The id the new machine gets.</param>
+    /// <param name="intent">The size and the name the new machine gets.</param>
+    /// <param name="placement">Where the clone goes.</param>
+    /// <param name="context">The rebuild.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>A task that completes when the new machine is complete and tagged.</returns>
+    /// <exception cref="ProxmoxConfigUnreadableException">The clone names no readable boot disk.</exception>
+    /// <exception cref="ProxmoxTaskFailedException">The clone or the start task ended without success.</exception>
+    /// <exception cref="ProxmoxTimeoutException">A clone or a lock was still there when the wait ran out.</exception>
+    private async Task CloneAndFinishAsync(
+        ProxmoxVm template,
+        int vmid,
+        ProxmoxRebuildIntent intent,
+        ProxmoxPlacement placement,
+        VirtualServerRebuildContext context,
+        CancellationToken ct)
+    {
+        var description = ProxmoxMarkers.Description(_installation, context.Service.ServiceId);
+        var order = new ProxmoxCloneOrder(vmid, intent.Name, description, placement);
+        var clone = await _api.CloneAsync(template.Node, template.Vmid, order, ct);
+        await _waiter.WaitForTaskAsync(clone, ct);
+        await FinishAsync(
+            placement.NodeOf(template.Node),
+            vmid,
+            intent.Sizing,
+            context.RootPassword,
+            null,
+            ct);
+    }
+
+    /// <summary>Ends a rebuild: the intent is no longer needed, so it is cleared, and the rebuild is logged.</summary>
+    /// <param name="vmid">The id of the machine.</param>
+    /// <param name="serviceId">The host's id of the service.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns><c>Succeeded</c> with no generated password, since the requested one is applied.</returns>
+    private async Task<ValueResult<VirtualServerRootPassword, PanelRefusalReason>> RebuiltAsync(
+        int vmid,
+        int serviceId,
+        CancellationToken ct)
+    {
+        await _marks.ClearRebuildAsync(vmid, ct);
+        _logger.LogInformation(ProxmoxLogMessages.Rebuilt, vmid, serviceId);
+        return ValueResult<VirtualServerRootPassword, PanelRefusalReason>.Done(new VirtualServerRootPassword(null));
     }
 
     /// <summary>
@@ -523,7 +664,7 @@ internal sealed class ProxmoxLifecycle
                 SshPublicKey: sshPublicKey),
             ct);
         await _power.EnsureRunningAsync(node, vmid, ct);
-        await _tags.AddAsync(node, vmid, config.Tags, ProxmoxMarkers.ManagedTag, ct);
+        await _tags.AddAsync(node, vmid, config.Tags, ProxmoxMarkers.ManagedTag(_installation), ct);
     }
 
     /// <summary>

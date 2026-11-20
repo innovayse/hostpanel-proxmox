@@ -30,12 +30,4 @@ public sealed class ProxmoxTagsTests
         Assert.Equal("hostpanel", ProxmoxTags.Add(null, "hostpanel"));
         Assert.Equal("prod;hostpanel", ProxmoxTags.Add("prod;hostpanel", "HOSTPANEL"));
     }
-
-    /// <summary>Removing keeps the other tags, and removing the last tag leaves an empty text.</summary>
-    [Fact]
-    public void Remove_KeepsOthers()
-    {
-        Assert.Equal("prod", ProxmoxTags.Remove("prod;hostpanel", "hostpanel"));
-        Assert.Equal(string.Empty, ProxmoxTags.Remove("hostpanel", "hostpanel"));
-    }
 }

@@ -1,13 +1,14 @@
 using Hostpanel.Sdk.Base;
 using Hostpanel.Sdk.Plugins.Enums;
-using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Hostpanel.Sdk.Plugins.Results;
+using Hostpanel.Sdk.Plugins.Store;
 using Hostpanel.Sdk.Plugins.VirtualServers;
+using Innovayse.Hostpanel.Plugins.Proxmox.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 using Innovayse.Hostpanel.Plugins.Proxmox.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure;
-using Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure.Configuration;
+using Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -15,9 +16,11 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Application;
 
 /// <summary>
 /// Proxmox VE as a Hostpanel virtual server plugin: <see cref="IVirtualServerPlugin"/> and the optional
-/// <see cref="IVirtualServerListPlugin"/>. One instance serves every cluster: each call carries its server and the
-/// plugin keeps no state between calls. A server is a QEMU machine cloned from a template, its provisioning reference
-/// is the machine's numeric id, and its plan comes from the plans the operator wrote in the plugin's settings.
+/// <see cref="IVirtualServerListPlugin"/>. One instance serves every cluster: each call carries its server, and what
+/// the plugin has to remember about a machine (a suspension, a restart that is due, a rebuild that is running) is kept
+/// in the host's plugin store, never on the machine. A server is a QEMU machine cloned from a template, its
+/// provisioning reference is the machine's numeric id, and its plan comes from the plans the operator wrote in the
+/// plugin's settings.
 /// </summary>
 /// <remarks>
 /// The plugin signs in with an API token: the server's user name holds the token id (<c>user@realm!tokenid</c>) and its
@@ -31,34 +34,41 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
     /// <summary>The plugin id as declared in plugin.json.</summary>
     public const string PluginId = "proxmox";
 
-    /// <summary>The host's transport, the only way the plugin reaches a cluster.</summary>
-    private readonly IPanelTransport _transport;
+    /// <summary>Builds the port to the cluster of a server; the transport and the HTTP code are behind it.</summary>
+    private readonly IProxmoxApiFactory _apis;
+
+    /// <summary>The host's plugin-wide store, where what the plugin remembers about the machines is kept.</summary>
+    private readonly IPluginStore _store;
+
+    /// <summary>The identity of this installation, which every machine the plugin makes carries.</summary>
+    private readonly IProxmoxInstallation _installation;
 
     /// <summary>The clock and the timer of every wait, and the stamp of the usage figures.</summary>
     private readonly TimeProvider _time;
 
-    /// <summary>How often to read and how long to wait for a task or a lock.</summary>
-    private readonly ProxmoxTiming _timing;
-
     /// <summary>
-    /// Sends the requests and reads the bodies. Its deadlines are real time, never the clock of the waits above, which
-    /// a test steps.
+    /// How often to read and how long to wait for a task or a lock, fixed by the test seam; <see langword="null"/> in
+    /// production, where the operator's timeout setting decides.
     /// </summary>
-    private readonly PluginHttp _pluginHttp = new(TimeProvider.System);
+    private readonly ProxmoxTiming? _timing;
 
     /// <summary>Initializes the provider; called by the plugin activator through its one public constructor.</summary>
     /// <param name="configuration">
-    /// The configuration the host composed for this plugin; it holds the plans setting and no server data.
+    /// The configuration the host composed for this plugin; it holds the plugin's settings and no server data.
     /// </param>
     /// <param name="logger">Structured logger.</param>
     /// <param name="transport">
     /// The host's transport, which creates the client every platform request is sent on.
     /// </param>
+    /// <param name="store">
+    /// The host's plugin-wide store, where the marks of the machines and the identity of the installation are kept.
+    /// </param>
     public ProxmoxVirtualServerProvider(
         IConfiguration configuration,
         ILogger<ProxmoxVirtualServerProvider> logger,
-        IPanelTransport transport)
-        : this(configuration, logger, transport, TimeProvider.System, ProxmoxTiming.Default)
+        IPanelTransport transport,
+        IPluginStore store)
+        : this(configuration, logger, new ProxmoxApiFactory(transport), store, TimeProvider.System, null)
     {
     }
 
@@ -69,17 +79,39 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
     /// <param name="configuration">The configuration the host composed for this plugin.</param>
     /// <param name="logger">Structured logger.</param>
     /// <param name="transport">The host's transport.</param>
+    /// <param name="store">The host's plugin-wide store.</param>
     /// <param name="time">The clock and the timer of every wait.</param>
     /// <param name="timing">How often to read and how long to wait.</param>
     internal ProxmoxVirtualServerProvider(
         IConfiguration configuration,
         ILogger<ProxmoxVirtualServerProvider> logger,
         IPanelTransport transport,
+        IPluginStore store,
         TimeProvider time,
         ProxmoxTiming timing)
+        : this(configuration, logger, new ProxmoxApiFactory(transport), store, time, timing)
+    {
+    }
+
+    /// <summary>Initializes the provider; every other constructor leads here.</summary>
+    /// <param name="configuration">The configuration the host composed for this plugin.</param>
+    /// <param name="logger">Structured logger.</param>
+    /// <param name="apis">Builds the port to the cluster of a server.</param>
+    /// <param name="store">The host's plugin-wide store.</param>
+    /// <param name="time">The clock and the timer of every wait.</param>
+    /// <param name="timing">The fixed timing of a test, or <see langword="null"/> to read the timeout setting.</param>
+    private ProxmoxVirtualServerProvider(
+        IConfiguration configuration,
+        ILogger<ProxmoxVirtualServerProvider> logger,
+        IProxmoxApiFactory apis,
+        IPluginStore store,
+        TimeProvider time,
+        ProxmoxTiming? timing)
         : base(PluginId, configuration, logger)
     {
-        _transport = transport;
+        _apis = apis;
+        _store = store;
+        _installation = new ProxmoxInstallationStore(store);
         _time = time;
         _timing = timing;
     }
@@ -92,7 +124,8 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
         return RunAsync(
             context.Server,
             ValueResult<VirtualServerInstance, PanelRefusalReason>.Refused,
-            session => session.Lifecycle.CreateAsync(context, ct));
+            session => session.Lifecycle.CreateAsync(context, ct),
+            ct);
     }
 
     /// <inheritdoc/>
@@ -101,7 +134,8 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
         return RunAsync(
             context.Server,
             PanelActionResult.Refused,
-            session => session.Power.StartAsync(context.Service, ct));
+            session => session.Power.StartAsync(context.Service, ct),
+            ct);
     }
 
     /// <inheritdoc/>
@@ -110,7 +144,8 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
         return RunAsync(
             context.Server,
             PanelActionResult.Refused,
-            session => session.Power.StopAsync(context.Service, ct));
+            session => session.Power.StopAsync(context.Service, ct),
+            ct);
     }
 
     /// <inheritdoc/>
@@ -119,7 +154,8 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
         return RunAsync(
             context.Server,
             PanelActionResult.Refused,
-            session => session.Power.RebootAsync(context.Service, ct));
+            session => session.Power.RebootAsync(context.Service, ct),
+            ct);
     }
 
     /// <inheritdoc/>
@@ -128,7 +164,8 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
         return RunAsync(
             context.Server,
             PanelActionResult.Refused,
-            session => session.Power.SuspendAsync(context.Service, ct));
+            session => session.Power.SuspendAsync(context.Service, ct),
+            ct);
     }
 
     /// <inheritdoc/>
@@ -137,7 +174,8 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
         return RunAsync(
             context.Server,
             PanelActionResult.Refused,
-            session => session.Power.UnsuspendAsync(context.Service, ct));
+            session => session.Power.UnsuspendAsync(context.Service, ct),
+            ct);
     }
 
     /// <inheritdoc/>
@@ -146,7 +184,8 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
         return RunAsync(
             context.Server,
             PanelActionResult.Refused,
-            session => session.Lifecycle.TerminateAsync(context, ct));
+            session => session.Lifecycle.TerminateAsync(context, ct),
+            ct);
     }
 
     /// <inheritdoc/>
@@ -157,7 +196,8 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
         return RunAsync(
             context.Server,
             ValueResult<VirtualServerRootPassword, PanelRefusalReason>.Refused,
-            session => session.Lifecycle.RebuildAsync(context, ct));
+            session => session.Lifecycle.RebuildAsync(context, ct),
+            ct);
     }
 
     /// <inheritdoc/>
@@ -166,7 +206,8 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
         return RunAsync(
             context.Server,
             PanelActionResult.Refused,
-            session => session.Lifecycle.ChangePlanAsync(context, ct));
+            session => session.Lifecycle.ChangePlanAsync(context, ct),
+            ct);
     }
 
     /// <inheritdoc/>
@@ -177,7 +218,8 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
         return RunAsync(
             context.Server,
             ValueResult<VirtualServerRootPassword, PanelRefusalReason>.Refused,
-            session => session.Lifecycle.ResetRootPasswordAsync(context, ct));
+            session => session.Lifecycle.ResetRootPasswordAsync(context, ct),
+            ct);
     }
 
     /// <inheritdoc/>
@@ -198,7 +240,8 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
         return RunAsync(
             context.Server,
             ValueResult<VirtualServerUsage, PanelRefusalReason>.Refused,
-            session => session.Reports.GetUsageAsync(context.Service, ct));
+            session => session.Reports.GetUsageAsync(context.Service, ct),
+            ct);
     }
 
     /// <inheritdoc/>
@@ -209,7 +252,8 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
         return RunAsync(
             context.Server,
             ValueResult<IReadOnlyList<VirtualServerImage>, PanelRefusalReason>.Refused,
-            session => session.Reports.ListImagesAsync(ct));
+            session => session.Reports.ListImagesAsync(ct),
+            ct);
     }
 
     /// <inheritdoc/>
@@ -230,7 +274,7 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
         PanelTestConnectionContext context,
         CancellationToken ct)
     {
-        var session = SessionFor(context.Server);
+        var session = await SessionForAsync(context.Server, ct);
         if (session is null)
         {
             return PanelConnectionTestResult.Failed(PanelConnectionOutcome.NotConfigured);
@@ -245,7 +289,8 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
         return RunAsync(
             context.Server,
             PanelAccountListResult.Refused,
-            session => session.Reports.ListServersAsync(context.Cursor, ct));
+            session => session.Reports.ListServersAsync(context.Cursor, ct),
+            ct);
     }
 
     /// <summary>
@@ -260,6 +305,7 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
     /// <param name="server">The server the host saved.</param>
     /// <param name="refused">Builds the operation's refusal from a reason.</param>
     /// <param name="act">The operation itself, given the session of the server.</param>
+    /// <param name="ct">Cancellation token.</param>
     /// <returns>The operation's answer, or the access refusal.</returns>
     /// <exception cref="ProxmoxAccessDeniedException">
     /// The platform rejected the token after the operation had changed something.
@@ -267,9 +313,10 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
     private async Task<TResult> RunAsync<TResult>(
         PanelServerConnection server,
         Func<PanelRefusalReason, TResult> refused,
-        Func<ProxmoxSession, Task<TResult>> act)
+        Func<ProxmoxSession, Task<TResult>> act,
+        CancellationToken ct)
     {
-        var session = SessionFor(server);
+        var session = await SessionForAsync(server, ct);
         if (session is null)
         {
             return refused(PanelRefusalReason.AccessDenied);
@@ -286,23 +333,34 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
         }
     }
 
-    /// <summary>Builds the session for a server.</summary>
+    /// <summary>
+    /// Builds the session for a server: the client of its cluster and the marks the plugin keeps for that cluster,
+    /// under the identity of this installation, which is made the first time it is needed.
+    /// </summary>
     /// <param name="server">The server the host saved.</param>
+    /// <param name="ct">Cancellation token.</param>
     /// <returns>
     /// The session, or <see langword="null"/> when the saved server cannot be called (no token, no user, an unusable
     /// address).
     /// </returns>
-    private ProxmoxSession? SessionFor(PanelServerConnection server)
+    /// <exception cref="ProxmoxSettingException">The task timeout setting is not a whole number in range.</exception>
+    private async Task<ProxmoxSession?> SessionForAsync(PanelServerConnection server, CancellationToken ct)
     {
-        var endpoint = ProxmoxEndpoint.TryCreate(server);
-        if (endpoint is null)
+        var api = _apis.Create(server);
+        if (api is null)
         {
             return null;
         }
 
-        // The client is created for the server, so the operator's setting for a self signed certificate applies.
-        var api = new ProxmoxApiClient(_transport.CreateClient(server), endpoint, _pluginHttp);
-        return new ProxmoxSession(api, PlansText(), _time, _timing, Logger);
+        var timing = _timing ?? ProxmoxTiming.FromSetting(GetConfig(ProxmoxConfigKeys.TaskTimeoutSeconds));
+        var placement = new ProxmoxPlacementSettings(
+            GetConfig(ProxmoxConfigKeys.CloneStorage),
+            GetConfig(ProxmoxConfigKeys.ClonePool),
+            GetConfig(ProxmoxConfigKeys.CloneTargetNode),
+            GetConfig(ProxmoxConfigKeys.CloneFormat));
+        var marks = new ProxmoxMarkStore(_store, server.ServerId);
+        var installation = await _installation.IdAsync(ct);
+        return new ProxmoxSession(api, marks, installation, PlansText(), placement, _time, timing, Logger);
     }
 
     /// <summary>Reads the plans setting.</summary>

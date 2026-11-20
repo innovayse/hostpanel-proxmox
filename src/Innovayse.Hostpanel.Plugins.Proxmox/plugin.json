@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "proxmox",
   "name": "Proxmox VE",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "author": "Innovayse",
   "description": "Virtual servers on Proxmox VE: QEMU machines cloned from a template, with power, plan changes, root password, rebuild, usage, image and plan lists and server listing.",
   "type": "Provisioning",
@@ -13,7 +13,7 @@
   "entryPoint": "Innovayse.Hostpanel.Plugins.Proxmox.Application.ProxmoxVirtualServerProvider",
   "sdkVersion": "1.0",
   "license": "Proprietary",
-  "minHostVersion": "0.4.0",
+  "minHostVersion": "0.5.0",
   "permissions": [],
   "documentationUrl": "https://github.com/innovayse/hostpanel-proxmox#readme",
   "supportUrl": "https://github.com/innovayse/hostpanel-proxmox/issues",
@@ -34,6 +34,48 @@
       "required": true,
       "description": "One plan per line: name, CPU cores, memory in MiB, disk in GiB, separated by commas. The name is what a product selects.",
       "placeholder": "starter, 1, 1024, 20"
+    },
+    {
+      "key": "task_timeout_seconds",
+      "label": "Task timeout (seconds)",
+      "type": "number",
+      "required": false,
+      "description": "How long one call waits for a Proxmox task, such as a clone, before it ends as unfinished and the host retries it. Raise it for large templates. Empty means 120.",
+      "placeholder": "120",
+      "min": 30,
+      "max": 3600
+    },
+    {
+      "key": "clone_storage",
+      "label": "Clone storage",
+      "type": "text",
+      "required": false,
+      "description": "The storage id the disks of a new server go to. Empty keeps the template storage.",
+      "placeholder": "local-lvm"
+    },
+    {
+      "key": "clone_pool",
+      "label": "Clone pool",
+      "type": "text",
+      "required": false,
+      "description": "The resource pool a new server joins. Empty means no pool.",
+      "placeholder": "customers"
+    },
+    {
+      "key": "clone_target_node",
+      "label": "Clone target node",
+      "type": "text",
+      "required": false,
+      "description": "The node a new server is made on. Empty means the node of the template. The template must be on shared storage to move to another node.",
+      "placeholder": "pve2"
+    },
+    {
+      "key": "clone_format",
+      "label": "Clone disk format",
+      "type": "text",
+      "required": false,
+      "description": "The disk format on a file storage: raw, qcow2 or vmdk. Empty keeps the platform default.",
+      "placeholder": "qcow2"
     }
   ]
 }

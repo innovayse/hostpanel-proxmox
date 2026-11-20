@@ -1,7 +1,9 @@
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
+using Hostpanel.Sdk.Plugins.Store;
 using Hostpanel.Sdk.Plugins.VirtualServers;
 using Innovayse.Hostpanel.Plugins.Proxmox.Domain;
+using Innovayse.Hostpanel.Plugins.Proxmox.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Proxmox.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.Proxmox.Tests.Support;
 
@@ -85,7 +87,7 @@ public sealed class ProxmoxLifecycleTests
 
     /// <summary>
     /// A plan with more processors and memory restarts a running server around the change, marks it with the restart
-    /// tag while it is down and removes the mark when it runs again.
+    /// mark in the plugin store while it is down and clears the mark when it runs again, with no tag written.
     /// </summary>
     [Fact]
     public async Task ChangePlan_RunningServer_ResizesAndRestarts()
@@ -101,18 +103,17 @@ public sealed class ProxmoxLifecycleTests
         Assert.Equal(4096, machine.MemoryMiB);
         Assert.Equal(80, machine.DiskGiB);
         Assert.True(machine.Running);
-        Assert.Equal("hostpanel", machine.Tags);
+        Assert.Equal(ProviderHarness.ManagedTag, machine.Tags);
         Assert.Equal(
             new[]
             {
                 "PUT nodes/pve1/qemu/100/resize",
-                "PUT nodes/pve1/qemu/100/config",
                 "POST nodes/pve1/qemu/100/status/shutdown",
                 "PUT nodes/pve1/qemu/100/config",
                 "POST nodes/pve1/qemu/100/status/start",
-                "PUT nodes/pve1/qemu/100/config",
             },
             Harness.Cluster.ChangeLines);
+        Assert.False(await Harness.Marks.IsSetAsync(100, ProxmoxMark.RestartPending, CancellationToken.None));
     }
 
     /// <summary>A server that was stopped before a plan change stays stopped and is never marked.</summary>
@@ -127,7 +128,7 @@ public sealed class ProxmoxLifecycleTests
 
         Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
         Assert.False(machine.Running);
-        Assert.Equal("hostpanel", machine.Tags);
+        Assert.Equal(ProviderHarness.ManagedTag, machine.Tags);
         Assert.Equal(2, machine.Cores);
         Assert.Equal(
             new[] { "PUT nodes/pve1/qemu/100/resize", "PUT nodes/pve1/qemu/100/config" },
@@ -149,7 +150,8 @@ public sealed class ProxmoxLifecycleTests
         await Assert.ThrowsAsync<ProxmoxApiException>(
             () => Harness.Provider.ChangePlanAsync(plan, CancellationToken.None));
         Assert.False(machine.Running);
-        Assert.Equal("hostpanel;hostpanel-restart", machine.Tags);
+        Assert.Equal(ProviderHarness.ManagedTag, machine.Tags);
+        Assert.True(await Harness.Marks.IsSetAsync(100, ProxmoxMark.RestartPending, CancellationToken.None));
         Harness.Cluster.StatusWhen = null;
         Harness.Cluster.Requests.Clear();
 
@@ -159,10 +161,9 @@ public sealed class ProxmoxLifecycleTests
 
         Assert.Equal(PanelOperationOutcome.Succeeded, retry.Outcome);
         Assert.True(machine.Running);
-        Assert.Equal("hostpanel", machine.Tags);
-        Assert.Equal(
-            new[] { "POST nodes/pve1/qemu/100/status/start", "PUT nodes/pve1/qemu/100/config" },
-            Harness.Cluster.ChangeLines);
+        Assert.Equal(ProviderHarness.ManagedTag, machine.Tags);
+        Assert.Equal(new[] { "POST nodes/pve1/qemu/100/status/start" }, Harness.Cluster.ChangeLines);
+        Assert.False(await Harness.Marks.IsSetAsync(100, ProxmoxMark.RestartPending, CancellationToken.None));
     }
 
     /// <summary>
@@ -188,7 +189,7 @@ public sealed class ProxmoxLifecycleTests
 
         Assert.Equal(PanelOperationOutcome.AlreadyApplied, retry.Outcome);
         Assert.False(machine.Running);
-        Assert.Equal("hostpanel", machine.Tags);
+        Assert.False(await Harness.Marks.IsSetAsync(100, ProxmoxMark.RestartPending, CancellationToken.None));
         Assert.Empty(Harness.Cluster.Changes);
     }
 
@@ -224,8 +225,8 @@ public sealed class ProxmoxLifecycleTests
             100,
             "web-01",
             ProviderHarness.ServiceId,
-            running: false,
-            tags: "hostpanel;hostpanel-suspended");
+            running: false);
+        await Harness.Marks.SetAsync(100, ProxmoxMark.Suspended, CancellationToken.None);
 
         var unknown = await Harness.Provider.ChangePlanAsync(
             ProviderHarness.ChangePlan(100, "gold"),
@@ -240,7 +241,7 @@ public sealed class ProxmoxLifecycleTests
 
     /// <summary>
     /// A new root password is set for the root user and a running server is restarted so it applies, marked with the
-    /// restart tag while it is down; no password comes back.
+    /// restart mark in the plugin store while it is down; no password comes back.
     /// </summary>
     [Fact]
     public async Task ResetRootPassword_RunningServer_SetsItAndRestarts()
@@ -256,17 +257,16 @@ public sealed class ProxmoxLifecycleTests
         Assert.Equal("New-pass-5521", machine.CloudInitPassword);
         Assert.Equal("root", machine.CloudInitUser);
         Assert.True(machine.Running);
-        Assert.Equal("hostpanel", machine.Tags);
+        Assert.Equal(ProviderHarness.ManagedTag, machine.Tags);
         Assert.Equal(
             new[]
             {
-                "PUT nodes/pve1/qemu/100/config",
                 "POST nodes/pve1/qemu/100/status/shutdown",
                 "PUT nodes/pve1/qemu/100/config",
                 "POST nodes/pve1/qemu/100/status/start",
-                "PUT nodes/pve1/qemu/100/config",
             },
             Harness.Cluster.ChangeLines);
+        Assert.False(await Harness.Marks.IsSetAsync(100, ProxmoxMark.RestartPending, CancellationToken.None));
     }
 
     /// <summary>
@@ -286,7 +286,7 @@ public sealed class ProxmoxLifecycleTests
         await Assert.ThrowsAsync<ProxmoxApiException>(
             () => Harness.Provider.ResetRootPasswordAsync(context, CancellationToken.None));
         Assert.False(machine.Running);
-        Assert.Equal("hostpanel;hostpanel-restart", machine.Tags);
+        Assert.True(await Harness.Marks.IsSetAsync(100, ProxmoxMark.RestartPending, CancellationToken.None));
         Harness.Cluster.StatusWhen = null;
         Harness.Cluster.Requests.Clear();
 
@@ -294,16 +294,12 @@ public sealed class ProxmoxLifecycleTests
 
         Assert.Equal(PanelOperationOutcome.Succeeded, retry.Outcome);
         Assert.True(machine.Running);
-        Assert.Equal("hostpanel", machine.Tags);
+        Assert.Equal(ProviderHarness.ManagedTag, machine.Tags);
         Assert.Equal("New-pass-5521", machine.CloudInitPassword);
         Assert.Equal(
-            new[]
-            {
-                "PUT nodes/pve1/qemu/100/config",
-                "POST nodes/pve1/qemu/100/status/start",
-                "PUT nodes/pve1/qemu/100/config",
-            },
+            new[] { "PUT nodes/pve1/qemu/100/config", "POST nodes/pve1/qemu/100/status/start" },
             Harness.Cluster.ChangeLines);
+        Assert.False(await Harness.Marks.IsSetAsync(100, ProxmoxMark.RestartPending, CancellationToken.None));
     }
 
     /// <summary>A password with a line break is refused as rejected.</summary>
@@ -322,7 +318,7 @@ public sealed class ProxmoxLifecycleTests
 
     /// <summary>
     /// A rebuild deletes the machine and clones the template again under the same id and name, with the size it had,
-    /// and the new machine's description records that size.
+    /// records the size and the name in the plugin store before the delete, and clears the record at the end.
     /// </summary>
     [Fact]
     public async Task Rebuild_RecreatesTheMachineWithTheSameIdNameAndSize()
@@ -347,25 +343,28 @@ public sealed class ProxmoxLifecycleTests
         Assert.Equal(2048, machine.MemoryMiB);
         Assert.Equal(40, machine.DiskGiB);
         Assert.True(machine.Running);
-        Assert.Equal("hostpanel", machine.Tags);
-        var kept = new ProxmoxSizing(2, 2048, 40 * ProxmoxSizes.BytesPerGiB);
-        Assert.Equal(ProxmoxMarkers.Description(ProviderHarness.ServiceId, kept), machine.Description);
+        Assert.Equal(ProviderHarness.ManagedTag, machine.Tags);
+        Assert.Equal(
+            ProxmoxMarkers.Description(ProviderHarness.Installation, ProviderHarness.ServiceId),
+            machine.Description);
+        Assert.Null(await Harness.Marks.ReadRebuildAsync(100, CancellationToken.None));
     }
 
     /// <summary>
-    /// A machine whose description still holds the size line of an earlier rebuild is a finished machine, so a new
-    /// rebuild reads the size it has now and gives that back, not the size the old line records.
+    /// A finished machine whose store still holds the intent of an earlier rebuild is deleted and cloned again, and the
+    /// new machine gets the size it has now, not the size the old intent records.
     /// </summary>
     [Fact]
-    public async Task Rebuild_FinishedMachineWithAnOldSizeLine_KeepsItsCurrentSize()
+    public async Task Rebuild_FinishedMachineWithAStaleIntent_KeepsItsCurrentSize()
     {
         var old = Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId);
         old.Cores = 2;
         old.MemoryMiB = 2048;
         old.DiskGiB = 40;
-        old.Description = ProxmoxMarkers.Description(
-            ProviderHarness.ServiceId,
-            new ProxmoxSizing(1, 512, ProxmoxSizes.BytesPerGiB));
+        await Harness.Marks.RecordRebuildAsync(
+            100,
+            new ProxmoxRebuildIntent(new ProxmoxSizing(1, 512, ProxmoxSizes.BytesPerGiB), "stale-name"),
+            CancellationToken.None);
 
         var result = await Harness.Provider.RebuildServerAsync(ProviderHarness.Rebuild(100), CancellationToken.None);
 
@@ -376,6 +375,8 @@ public sealed class ProxmoxLifecycleTests
         Assert.Equal(2, machine.Cores);
         Assert.Equal(2048, machine.MemoryMiB);
         Assert.Equal(40, machine.DiskGiB);
+        Assert.Equal("web-01", machine.Name);
+        Assert.Null(await Harness.Marks.ReadRebuildAsync(100, CancellationToken.None));
     }
 
     /// <summary>
@@ -385,7 +386,8 @@ public sealed class ProxmoxLifecycleTests
     public async Task Rebuild_UnknownImageOrSuspendedServer_DeletesNothing()
     {
         Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId);
-        Harness.Cluster.AddServer(101, "web-02", 42, running: false, tags: "hostpanel;hostpanel-suspended");
+        Harness.Cluster.AddServer(101, "web-02", 42, running: false);
+        await Harness.Marks.SetAsync(101, ProxmoxMark.Suspended, CancellationToken.None);
 
         var unknown = await Harness.Provider.RebuildServerAsync(
             ProviderHarness.Rebuild(100, "9999"),
@@ -446,8 +448,8 @@ public sealed class ProxmoxLifecycleTests
 
     /// <summary>
     /// A clone that is still running when the wait ends is the unfinished machine of the rebuild: the call throws as
-    /// incomplete, the new machine's description records the size the old one had, and the retry carries that machine
-    /// on to the end with that size, without a second delete or a second clone.
+    /// incomplete, the plugin store records the size and the name of the old one, and the retry carries that machine
+    /// on to the end with that size, without a second delete or a second clone, and clears the record.
     /// </summary>
     [Fact]
     public async Task Rebuild_CloneTimesOut_RetryCarriesTheCloneOnWithTheRecordedSize()
@@ -461,6 +463,7 @@ public sealed class ProxmoxLifecycleTests
         var exception = await Assert.ThrowsAsync<ProxmoxRebuildIncompleteException>(
             () => Harness.Provider.RebuildServerAsync(ProviderHarness.Rebuild(100, "9001"), CancellationToken.None));
         var unfinished = Harness.Cluster.Find(100);
+        var recorded = await Harness.Marks.ReadRebuildAsync(100, CancellationToken.None);
         Harness.Cluster.HangingTaskKind = null;
 
         var retry = await Harness.Provider.RebuildServerAsync(
@@ -470,8 +473,9 @@ public sealed class ProxmoxLifecycleTests
         Assert.IsType<ProxmoxTimeoutException>(exception.InnerException);
         Assert.NotNull(unfinished);
         Assert.Equal(
-            new ProxmoxSizing(2, 2048, 40 * ProxmoxSizes.BytesPerGiB),
-            ProxmoxMarkers.RecordedSizing(unfinished.Description));
+            new ProxmoxRebuildIntent(new ProxmoxSizing(2, 2048, 40 * ProxmoxSizes.BytesPerGiB), "web-01"),
+            recorded);
+        Assert.Null(await Harness.Marks.ReadRebuildAsync(100, CancellationToken.None));
         Assert.Equal(PanelOperationOutcome.Succeeded, retry.Outcome);
         Assert.Same(unfinished, Harness.Cluster.Find(100));
         Assert.Equal(1, Harness.Cluster.Count(HttpMethod.Post, "/clone"));
@@ -480,7 +484,7 @@ public sealed class ProxmoxLifecycleTests
         Assert.Equal(2048, unfinished.MemoryMiB);
         Assert.Equal(40, unfinished.DiskGiB);
         Assert.True(unfinished.Running);
-        Assert.Equal("hostpanel", unfinished.Tags);
+        Assert.Equal(ProviderHarness.ManagedTag, unfinished.Tags);
     }
 
     /// <summary>
@@ -516,5 +520,169 @@ public sealed class ProxmoxLifecycleTests
 
         Assert.NotNull(Harness.Cluster.Find(100));
         Assert.Equal(new[] { "POST nodes/pve1/qemu/100/status/shutdown" }, Harness.Cluster.ChangeLines);
+    }
+
+    /// <summary>
+    /// A terminate clears every mark and the rebuild intent of the machine it deleted, so the keys do not pile up in
+    /// the store, and leaves the keys of another machine alone.
+    /// </summary>
+    [Fact]
+    public async Task Terminate_ClearsEveryKeyOfTheDeletedMachine()
+    {
+        Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId, running: false);
+        await Harness.Marks.SetAsync(100, ProxmoxMark.Suspended, CancellationToken.None);
+        await Harness.Marks.SetAsync(100, ProxmoxMark.RestartPending, CancellationToken.None);
+        await Harness.Marks.RecordRebuildAsync(
+            100,
+            new ProxmoxRebuildIntent(new ProxmoxSizing(1, 1024, ProxmoxSizes.BytesPerGiB), null),
+            CancellationToken.None);
+        await Harness.Marks.SetAsync(101, ProxmoxMark.Suspended, CancellationToken.None);
+
+        var result = await Harness.Provider.TerminateServerAsync(
+            ProviderHarness.Terminate(100),
+            CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
+        Assert.False(await Harness.Marks.IsSetAsync(100, ProxmoxMark.Suspended, CancellationToken.None));
+        Assert.False(await Harness.Marks.IsSetAsync(100, ProxmoxMark.RestartPending, CancellationToken.None));
+        Assert.Null(await Harness.Marks.ReadRebuildAsync(100, CancellationToken.None));
+        Assert.True(await Harness.Marks.IsSetAsync(101, ProxmoxMark.Suspended, CancellationToken.None));
+    }
+
+    /// <summary>
+    /// A terminate of a machine that is gone already answers that it is done and clears the keys the plugin kept for
+    /// the id, because the machine may have been removed on the platform by hand.
+    /// </summary>
+    [Fact]
+    public async Task Terminate_MachineAlreadyGone_ClearsItsKeys()
+    {
+        await Harness.Marks.SetAsync(100, ProxmoxMark.Suspended, CancellationToken.None);
+        await Harness.Marks.RecordRebuildAsync(
+            100,
+            new ProxmoxRebuildIntent(new ProxmoxSizing(1, 1024, ProxmoxSizes.BytesPerGiB), null),
+            CancellationToken.None);
+
+        var result = await Harness.Provider.TerminateServerAsync(
+            ProviderHarness.Terminate(100),
+            CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.AlreadyApplied, result.Outcome);
+        var left = await Harness.Store.ListKeysAsync(string.Empty, PluginStoreLimits.MaxListLimit, CancellationToken.None);
+        Assert.Equal(new[] { ProxmoxMarkKeys.Installation }, left);
+    }
+
+    /// <summary>
+    /// A machine that has the id but belongs to another installation of Hostpanel on the same cluster is not the
+    /// server, even for a service with the same id: nothing is deleted.
+    /// </summary>
+    [Fact]
+    public async Task Terminate_MachineOfAnotherInstallation_IsNotDeleted()
+    {
+        var machine = Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId);
+        machine.Description = ProxmoxMarkers.Description("0f1e2d3c4b5a6978", ProviderHarness.ServiceId);
+        machine.Tags = ProxmoxMarkers.ManagedTag("0f1e2d3c4b5a6978");
+
+        var result = await Harness.Provider.TerminateServerAsync(
+            ProviderHarness.Terminate(100),
+            CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.AlreadyApplied, result.Outcome);
+        Assert.NotNull(Harness.Cluster.Find(100));
+        Assert.Empty(Harness.Cluster.Changes);
+    }
+
+    /// <summary>
+    /// The size and the name are in the plugin store before the old machine is deleted: a delete that fails leaves the
+    /// record, so a retry has what it needs whatever the delete did.
+    /// </summary>
+    [Fact]
+    public async Task Rebuild_DeleteFails_TheIntentIsAlreadyRecorded()
+    {
+        var old = Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId);
+        old.Cores = 2;
+        old.MemoryMiB = 2048;
+        old.DiskGiB = 40;
+        Harness.Cluster.StatusWhen = request => request.Method == HttpMethod.Delete ? 500 : null;
+
+        await Assert.ThrowsAsync<ProxmoxRebuildIncompleteException>(
+            () => Harness.Provider.RebuildServerAsync(ProviderHarness.Rebuild(100), CancellationToken.None));
+
+        Assert.Equal(
+            new ProxmoxRebuildIntent(new ProxmoxSizing(2, 2048, 40 * ProxmoxSizes.BytesPerGiB), "web-01"),
+            await Harness.Marks.ReadRebuildAsync(100, CancellationToken.None));
+    }
+
+    /// <summary>
+    /// A rebuild whose clone failed after the delete leaves nothing on the platform, and its retry still continues: it
+    /// clones the template again with the size and the name the plugin store recorded, and clears the record.
+    /// </summary>
+    [Fact]
+    public async Task Rebuild_CloneFailedAfterTheDelete_RetryClonesAgainFromTheStore()
+    {
+        var old = Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId);
+        old.Cores = 2;
+        old.MemoryMiB = 2048;
+        old.DiskGiB = 40;
+        Harness.Cluster.StatusWhen = request => request.Path.EndsWith("/clone", StringComparison.Ordinal) ? 500 : null;
+        await Assert.ThrowsAsync<ProxmoxRebuildIncompleteException>(
+            () => Harness.Provider.RebuildServerAsync(ProviderHarness.Rebuild(100), CancellationToken.None));
+        Assert.Null(Harness.Cluster.Find(100));
+        Harness.Cluster.StatusWhen = null;
+        Harness.Cluster.Requests.Clear();
+
+        var retry = await Harness.Provider.RebuildServerAsync(ProviderHarness.Rebuild(100), CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Succeeded, retry.Outcome);
+        var machine = Harness.Cluster.Find(100);
+        Assert.NotNull(machine);
+        Assert.Equal("web-01", machine.Name);
+        Assert.Equal(2, machine.Cores);
+        Assert.Equal(2048, machine.MemoryMiB);
+        Assert.Equal(40, machine.DiskGiB);
+        Assert.True(machine.Running);
+        Assert.Equal(ProviderHarness.ManagedTag, machine.Tags);
+        Assert.Equal(0, Harness.Cluster.Count(HttpMethod.Delete, "/100"));
+        Assert.Null(await Harness.Marks.ReadRebuildAsync(100, CancellationToken.None));
+    }
+
+    /// <summary>
+    /// A retry that finds the machine gone and the image missing is refused as an unknown image and keeps the record,
+    /// so a retry with a valid image still continues.
+    /// </summary>
+    [Fact]
+    public async Task Rebuild_MachineGoneAndImageUnknown_RefusesAndKeepsTheIntent()
+    {
+        await Harness.Marks.RecordRebuildAsync(
+            100,
+            new ProxmoxRebuildIntent(new ProxmoxSizing(1, 1024, ProxmoxSizes.BytesPerGiB), "web-01"),
+            CancellationToken.None);
+
+        var result = await Harness.Provider.RebuildServerAsync(
+            ProviderHarness.Rebuild(100, "9999"),
+            CancellationToken.None);
+
+        Assert.Equal(PanelRefusalReason.ImageUnknown, result.Reason);
+        Assert.NotNull(await Harness.Marks.ReadRebuildAsync(100, CancellationToken.None));
+        Assert.Empty(Harness.Cluster.Changes);
+    }
+
+    /// <summary>A machine that is gone with no record of a rebuild is not found, as before.</summary>
+    [Fact]
+    public async Task Rebuild_MachineGoneAndNoIntent_IsNotFound()
+    {
+        var result = await Harness.Provider.RebuildServerAsync(ProviderHarness.Rebuild(100), CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.NotFound, result.Outcome);
+    }
+
+    /// <summary>The cluster is listed once by a rebuild, not once for the machine and again for the image.</summary>
+    [Fact]
+    public async Task Rebuild_ListsTheClusterOnce()
+    {
+        Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId);
+
+        await Harness.Provider.RebuildServerAsync(ProviderHarness.Rebuild(100), CancellationToken.None);
+
+        Assert.Equal(1, Harness.Cluster.Count(HttpMethod.Get, "cluster/resources"));
     }
 }

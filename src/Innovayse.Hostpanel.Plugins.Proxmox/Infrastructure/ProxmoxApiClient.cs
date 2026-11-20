@@ -138,6 +138,8 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
             arguments.Add(Pair(ProxmoxFields.Name, order.Name));
         }
 
+        AddPlacement(arguments, node, order.Placement);
+
         var path = ProxmoxPaths.Clone(node, templateVmid);
         var reply = await SendAsync(new ProxmoxCall(HttpMethod.Post, ProxmoxOperations.Clone, path, arguments), ct);
         return TaskOf(node, reply, ProxmoxOperations.Clone);
@@ -159,11 +161,7 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
 
         if (change.Tags is not null)
         {
-            // An empty tag text is not a value Proxmox VE takes; removing every tag is a delete of the setting.
-            arguments.Add(
-                change.Tags.Length == 0
-                    ? Pair(ProxmoxFields.Delete, ProxmoxFields.Tags)
-                    : Pair(ProxmoxFields.Tags, change.Tags));
+            arguments.Add(Pair(ProxmoxFields.Tags, change.Tags));
         }
 
         if (change.CloudInitUser is not null)
@@ -268,6 +266,42 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
         }
 
         return IsSuccess(wire.Text(ProxmoxFields.ExitStatus)) ? ProxmoxTaskState.Succeeded : ProxmoxTaskState.Failed;
+    }
+
+    /// <summary>Adds the arguments that say where a clone goes; a choice that is not made adds nothing.</summary>
+    /// <param name="arguments">The arguments of the clone so far.</param>
+    /// <param name="templateNode">The node the template, and so the request, is on.</param>
+    /// <param name="placement">Where the clone goes, or <see langword="null"/> for the platform's choice.</param>
+    private static void AddPlacement(
+        List<KeyValuePair<string, string>> arguments,
+        string templateNode,
+        ProxmoxPlacement? placement)
+    {
+        if (placement is null)
+        {
+            return;
+        }
+
+        if (placement.Storage is not null)
+        {
+            arguments.Add(Pair(ProxmoxFields.Storage, placement.Storage));
+        }
+
+        if (placement.Pool is not null)
+        {
+            arguments.Add(Pair(ProxmoxFields.Pool, placement.Pool));
+        }
+
+        if (placement.Format is not null)
+        {
+            arguments.Add(Pair(ProxmoxFields.Format, placement.Format));
+        }
+
+        // The platform takes the target for another node only, so the template's own node is never named.
+        if (placement.MovesFrom(templateNode) && placement.TargetNode is { } target)
+        {
+            arguments.Add(Pair(ProxmoxFields.Target, target));
+        }
     }
 
     /// <summary>Builds one argument.</summary>

@@ -1,5 +1,6 @@
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
+using Innovayse.Hostpanel.Plugins.Proxmox.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Proxmox.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.Proxmox.Tests.Support;
 
@@ -156,5 +157,21 @@ public sealed class ProxmoxFailureTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => Harness.Provider.StartServerAsync(ProviderHarness.Account(100), source.Token));
+    }
+
+    /// <summary>
+    /// A token rejected after the plugin set a mark in its store is not a refusal: the operation is half done, so it
+    /// throws and the host retries, which finishes the suspension.
+    /// </summary>
+    [Fact]
+    public async Task RefusedToken_AfterAMarkWasSet_ThrowsInsteadOfRefusing()
+    {
+        Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId);
+        Harness.Cluster.StatusWhen = request => request.Method == HttpMethod.Post ? 403 : null;
+
+        await Assert.ThrowsAsync<ProxmoxAccessDeniedException>(
+            () => Harness.Provider.SuspendServerAsync(ProviderHarness.Suspend(100), CancellationToken.None));
+
+        Assert.True(await Harness.Marks.IsSetAsync(100, ProxmoxMark.Suspended, CancellationToken.None));
     }
 }

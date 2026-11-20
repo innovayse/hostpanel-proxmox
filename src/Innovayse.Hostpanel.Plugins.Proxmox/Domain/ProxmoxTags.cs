@@ -45,14 +45,4 @@ internal static class ProxmoxTags
 
         return string.Join(WrittenSeparator, parsed);
     }
-
-    /// <summary>Removes a tag, leaving every other tag as it is.</summary>
-    /// <param name="tags">The tag text, or <see langword="null"/> for none.</param>
-    /// <param name="tag">The tag to remove.</param>
-    /// <returns>The new tag text, which is empty when no other tag remains.</returns>
-    public static string Remove(string? tags, string tag)
-    {
-        var kept = Parse(tags).Where(existing => !string.Equals(existing, tag, StringComparison.OrdinalIgnoreCase));
-        return string.Join(WrittenSeparator, kept);
-    }
 }

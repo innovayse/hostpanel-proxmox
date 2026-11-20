@@ -16,47 +16,52 @@ references only the published `Hostpanel.Sdk` package and implements `IVirtualSe
 
 ## What it does
 
-One plugin instance serves every cluster. The host sends the server with each call, and the plugin keeps no state. All
-requests go through the host's `IPanelTransport`; the plugin never creates its own `HttpClient`.
+One plugin instance serves every cluster. The host sends the server with each call. What the plugin has to remember about a machine (a
+suspension, a restart that is due, a rebuild that is running) is kept in the host's plugin store, keyed by the host's
+server id and the machine id, and never on the machine. The plugin takes the plugin store in its constructor, and the
+host gives it one. All requests go through the host's `IPanelTransport`; the plugin never creates its own `HttpClient`.
 
 A server is a QEMU machine **cloned from a template**. Its provisioning reference is the machine's numeric id (VMID).
 The image of a server is a template, the plan comes from the plugin's own settings (see below).
 
 - **Create** (`POST nodes/{node}/qemu/{template}/clone`, then resize, config, start): keyed on the name. The clone
-  carries a description naming the service. Several machines can hold the name; the one with that description is the
-  earlier attempt and is answered `AlreadyApplied` with its id. When no machine under the name has it, the create is
-  `Refused` with `NameInvalid`. A create that stopped half way is carried on by its retry: the managed tag (`hostpanel`)
-  is written last and says the create is complete.
+  carries a description naming the installation and the service (`Managed by Hostpanel installation <id>, service N`).
+  Several machines can hold the name; the one with that description is the earlier attempt and is answered
+  `AlreadyApplied` with its id. When no machine under the name has it, the create is `Refused` with `NameInvalid`. A
+  create that stopped half way is carried on by its retry: the managed tag (`hostpanel-<id>`) is written last and says
+  the create is complete. The installation id is 16 characters made at the first call and kept in the plugin store.
 - **Start, stop** (`status/start`, `status/shutdown`): the state is read first. A stop is a graceful shutdown that the
   platform turns into a power off after 30 seconds. A suspended server is not started (`Refused`, `AccessDenied`). A
-  stop is final: it also removes the tag `hostpanel-restart`, on a stopped server as well, so a plan change or a
-  password reset that follows never starts a server the client stopped.
+  stop is final: it also clears the restart mark in the plugin store, on a stopped server as well, so a plan change or
+  a password reset that follows never starts a server the client stopped.
 - **Reboot** (`status/reboot`): every call restarts. A stopped server is refused (`Other`).
-- **Suspend, unsuspend** (tag `hostpanel-suspended` and a shutdown): Proxmox VE has no suspension. The tag goes on first
-  and the machine is powered off after, so a retry finishes a half done suspend. The same write takes the tag
-  `hostpanel-restart` off, because a suspension is final like a stop.
+- **Suspend, unsuspend** (a mark in the plugin store and a shutdown): Proxmox VE has no suspension. The mark
+  is set first and the machine is powered off after, so a retry finishes a half done suspend. The restart mark is
+  cleared with it, because a suspension is final like a stop. No tag of the machine is written.
 - **Terminate** (shutdown, then `DELETE nodes/{node}/qemu/{id}` with `purge`): a machine that is gone, or that was made
-  for another service, is `AlreadyApplied`. A machine that is neither running nor stopped is `Refused` with `Other`.
+  for another service or another installation, is `AlreadyApplied`. The keys the plugin kept for the machine are
+  cleared in both cases, so they do not pile up toward the store limit of 1000 keys. A machine that is neither running nor stopped is `Refused` with `Other`.
 - **Rebuild** (delete, then clone again under the same id, name and description): Proxmox VE cannot reinstall in place.
-  The size the machine had is kept, and the new machine's description records it from the moment it is cloned. A retry
-  of a rebuild that stopped carries an unfinished new machine on with that size. See the limits.
+  The size and the name the machine had are recorded in the plugin store before the delete and cleared when the new
+  machine is finished. A retry of a rebuild that stopped carries an unfinished new machine on, or clones the template
+  again when the machine is gone, with the recorded size and name. See the limits.
 - **Change plan** (resize, config): a disk only grows. A running server is shut down and started again to change
-  processors and memory; it carries the tag `hostpanel-restart` while it is down, and a retry of a call that stopped
+  processors and memory; it carries the restart mark in the plugin store while it is down, and a retry of a call that stopped
   half way starts it.
 - **Root password** (`cipassword` on the cloud-init drive, restart): applied for the user `root`. The requested
   password is applied, so no generated password is returned. A running server is restarted with the same
-  `hostpanel-restart` tag as a plan change.
+  restart mark as a plan change.
 - **Console**: not supported. See the limits.
 - **Usage** (`status/current`): state, processor load, memory in use and limit, disk size. Traffic is not reported.
 - **Images** (`cluster/resources?type=vm`): the templates. The image id is the template's VMID.
 - **Plans**: the `plans` setting. No call to the platform.
-- **List servers** (`cluster/resources?type=vm`): only machines tagged `hostpanel`, in pages of 50 in VMID order, the
+- **List servers** (`cluster/resources?type=vm`): only machines that carry the tag of this installation (`hostpanel-<id>`), in pages of 50 in VMID order, the
   cursor is the last VMID. The plan name is given when exactly one plan fits the machine.
 - **Test connection** (`version`, `cluster/resources`): never throws for a cluster that cannot be reached. A server
   saved without SSL, without a token or with a bad token id is `NotConfigured`; every other operation has no such
   reason, so for that server they answer `Refused` with `AccessDenied` and send nothing.
 
-Every wait for a task or a lock is bounded (2 second pauses, 120 seconds): when the time is up the call throws and the
+Every wait for a task or a lock is bounded (2 second pauses, 120 seconds unless `task_timeout_seconds` says otherwise): when the time is up the call throws and the
 host retries. A create carries on from the machine it finds. A rebuild carries on an unfinished new machine, but a
 rebuild whose delete had begun ends as a rebuild-incomplete exception that is logged with the machine id and the
 service id.
@@ -79,7 +84,7 @@ that reads it: no retry helps until an administrator corrects it.
 ## Credentials
 
 The host server record supplies the full API token id in its **user name** (`user@realm!tokenid`) and the secret in its
-**API token**. The header sent is `Authorization: PVEAPIToken=user@realm!tokenid=secret`. Leave the port empty for
+**API token**. The header sent is `Authorization: PVEAPIToken=user@realm!tokenid=secret`. The host server record has no member for a token id and a secret as a pair, so this is how the pair is stored: the token id is not a user name and the secret is not an API token in the usual sense. It moves to a proper pair when the SDK offers one. Leave the port empty for
 8006. A server saved without SSL is not called, because the token would travel in clear text.
 
 Create the token in Datacenter, Permissions, API Tokens. A token with privilege separation needs, on `/` or on the
@@ -97,37 +102,56 @@ it is the image name the admin sees.
 
 - `plans` (textarea, required): one plan per line, as `name, cores, memory in MiB, disk in GiB`. Proxmox VE has no
   plans, so these are the sizes a product can select. A malformed line is a mistake in the settings: it is never
-  skipped, and what needs the plans throws.
+- `task_timeout_seconds` (number, optional, 30 to 3600, default 120): how long one call waits for a Proxmox task or a
+  lock before it ends as an unfinished operation that the host retries. Raise it for large templates. The pause
+  between two reads is fixed at 2 seconds. A value that is not a whole number in range throws a setting exception on
+  every call, like a malformed plans line.
+- `clone_storage`, `clone_pool`, `clone_target_node`, `clone_format` (text, optional): where a clone goes. They are sent
+  as `storage`, `pool`, `target` and `format` on the clone of a create and of a rebuild; a setting that is empty is not
+  sent and leaves the choice to the platform (the template's storage, no pool, the template's node). The target node is
+  sent only when it differs from the template's node, and the platform allows it only when the template is on shared
+  storage. A server made on the target node is found and driven there afterwards. The format is `raw`, `qcow2` or `vmdk`
+  and the platform honours it only on a file storage. A value that is not an id of its kind throws a setting exception
+  before a create or a rebuild changes anything.
+
+The plans and the placement are plugin settings, so they are the same for every cluster and every product served by
+this installation of the plugin. Per cluster or per product settings need a place on the server record or on the
+product, which the SDK does not offer yet; plans move there when it does.
 
 ## Limits
 
-- **Rebuild has a window.** The machine is deleted and cloned again. The new machine's description records the size the
-  old one had, so a retry that finds an unfinished new machine gives it that size and does not delete it again. Nothing
-  on the platform records the size, or that a rebuild was running, in the time between the end of the delete and the
-  clone. If the plugin stops there, or the answer of the delete is lost, the retry finds nothing under the reference and
-  answers `NotFound`; the exception of the failed call and its log line are the only trace. The disk is erased by a
-  rebuild anyway; the service record needs repair.
-- **The clone is made on the template's node**, so a rebuild or a create puts the machine there. Spread over nodes by
-  keeping a template on each node and choosing it as the image.
+- **A rebuild erases the disk.** The machine is deleted and cloned again. Because the intent is recorded before the
+  delete, a retry of a rebuild that stopped always continues, whatever step it stopped at; the data of the old disk is
+  gone anyway. A rebuild whose delete and clone both finished but whose record was not cleared is repeated by its retry.
+- **The cluster is listed once per operation.** Proxmox VE has no lookup of one machine by id, so one read of
+  `cluster/resources` finds the node of the machine; only that machine is read after it. The full listing is also what
+  the list operation uses, and a reply over 4 MiB throws.
+- **The installation id is made at the first call.** The store has no write that fails when a value exists, so two
+  first calls at the same instant of a brand new installation could settle on different ids. Once one call has finished
+  there is no such risk.
+- **The clone is made on the template's node** unless `clone_target_node` names another one. To spread machines over nodes
+  without shared storage, keep a template on each node and choose it as the image. A target node needs the template on
+  shared storage.
 - **The disk only grows.** A plan with a smaller disk changes processors and memory and leaves the disk.
 - **No address in the create answer.** The IP address is not known until the guest has started, so `IpAddress` is
   empty.
 - **Names** are one host name label: letters, digits and hyphens, at most 63 characters.
-- **Two Hostpanel installations must not share one cluster**, because ownership is the description
-  `Managed by Hostpanel, service N` and a service id is only unique within one installation.
+- **Machines of 1.0.x** carry the old tags (`hostpanel`, `hostpanel-suspended`, `hostpanel-restart`) and the old
+  description, which are not read: they are not recognised as servers of this installation.
 
 ## Assumptions to verify against a real Proxmox VE
 
-The tests run against a fake cluster written from the Proxmox VE API documentation, not against a real one. Check these
-on a test cluster before the first release:
+The tests run against a fake cluster written from the Proxmox VE API documentation. Version 1.0.0 shipped without a
+run against a real cluster, so these points are taken from the documentation and are still not confirmed on one. A
+difference shows as a failed or refused call, never as a wrong silent change, because the platform's answers are read
+strictly. Report a difference as an issue:
 
 - `GET cluster/resources?type=vm` lists `vmid`, `node`, `name`, `status`, `template`, `maxcpu`, `maxmem`, `maxdisk` and
-  `tags` for every QEMU machine. If `tags` is missing from this list, the listing cannot show a suspended server as
-  suspended.
+  `tags` for every QEMU machine. If `tags` is missing from this list, the listing finds no server of the installation.
 - `GET .../config` answers `description`, `tags`, `cores`, `memory`, `boot` (as `order=...`), the disk entries with
   `size=`, and `lock` while a clone or another job runs. The size is read as a whole number with a K, M, G or T unit.
 - The clone accepts `newid`, `name`, `description` and `full=1`, and answers a task id (UPID) in `data`. The description
-  may hold two lines and is read back unchanged, because the rebuild records the size on the second one.
+  is read back unchanged; only its first line is compared, so an operator's note below it is harmless.
 - `PUT .../config` and `PUT .../resize` are synchronous and answer `data: null`. If a version answers a task id for the
   resize, it is not waited for.
 - `PUT .../config` takes `cipassword` and `ciuser=root`, and the guest applies them at the next start. The cloud-init
@@ -146,10 +170,6 @@ on a test cluster before the first release:
   give the client an address that opens one, so the host should stop offering the feature for this plugin.
 - The contract does not say whether a create starts the server. This plugin starts it, because a created server that is
   off is of no use to the client. If the host starts it too, that start answers `AlreadyApplied`.
-- The host side is not complete: it has no `IPanelTransport` implementation registered, does not activate a plugin that
-  lists `virtualServer`, and maps `ServerModule` to a fixed enum and not to the plugin's `serverModules` id.
-  `PanelServerConnection` has no member for a token id and a secret as a pair, so the token id goes in the user name
-  and the secret in the API token.
 - Proxmox VE's default certificate is self signed. Whether to trust it is the operator's decision, made per server: turn
   on the setting "accept a self signed certificate" for the server in Hostpanel. The host then trusts the certificate
   of that one host name and port and of nothing else, and the plugin creates its client with

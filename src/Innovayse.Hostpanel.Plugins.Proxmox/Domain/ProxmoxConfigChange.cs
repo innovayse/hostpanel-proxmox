@@ -9,7 +9,7 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 /// </summary>
 /// <param name="Cores">The number of virtual processors to set.</param>
 /// <param name="MemoryMiB">The memory in MiB to set.</param>
-/// <param name="Tags">The complete tag text to set; an empty text removes every tag.</param>
+/// <param name="Tags">The complete tag text to set.</param>
 /// <param name="CloudInitUser">The user the cloud-init password belongs to.</param>
 /// <param name="CloudInitPassword">The password to set for the cloud-init user. Secret.</param>
 /// <param name="SshPublicKey">A public key to authorize for the cloud-init user, as written in a key file.</param>

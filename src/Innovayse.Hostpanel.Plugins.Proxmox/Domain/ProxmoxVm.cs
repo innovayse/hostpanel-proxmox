@@ -25,11 +25,4 @@ internal sealed record ProxmoxVm(
     string? Tags,
     int? Cores,
     long? MemoryBytes,
-    long? DiskBytes)
-{
-    /// <summary>Gets a value indicating whether the plugin made the machine and finished it.</summary>
-    public bool IsManaged => ProxmoxMarkers.IsManaged(Tags);
-
-    /// <summary>Gets a value indicating whether the machine carries the tag of a suspended server.</summary>
-    public bool IsSuspended => ProxmoxMarkers.IsSuspended(Tags);
-}
+    long? DiskBytes);

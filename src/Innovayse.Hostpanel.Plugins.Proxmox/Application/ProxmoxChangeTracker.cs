@@ -10,7 +10,8 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Application;
 /// client reports a rejected token the same way whenever it happens, and what it means depends on what the operation
 /// has written: a rejection before the first change is a clear refusal, and one after it leaves the operation half
 /// done, which the host has to retry. This is the one place that knows which of the two it is. A tracker lives for one
-/// operation, like the session around it.
+/// operation, like the session around it. The marks the plugin keeps in its store count as changes too (see
+/// <see cref="ProxmoxTrackedMarks"/>).
 /// </summary>
 internal sealed class ProxmoxChangeTracker : IProxmoxApi
 {
@@ -29,6 +30,15 @@ internal sealed class ProxmoxChangeTracker : IProxmoxApi
     /// call that failed in any other way counts, because the platform may have done the work before the failure.
     /// </summary>
     public bool HasChanged { get; private set; }
+
+    /// <summary>
+    /// Records that the operation changed something outside the cluster that its outcome depends on, such as a mark
+    /// in the plugin store, so a token the platform rejects afterwards leaves the operation half done and not refused.
+    /// </summary>
+    public void RecordChange()
+    {
+        HasChanged = true;
+    }
 
     /// <inheritdoc/>
     public Task<string> GetVersionAsync(CancellationToken ct)

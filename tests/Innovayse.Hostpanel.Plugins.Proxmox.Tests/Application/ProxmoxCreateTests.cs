@@ -1,4 +1,5 @@
 using Hostpanel.Sdk.Plugins.Enums;
+using Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 using Innovayse.Hostpanel.Plugins.Proxmox.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.Proxmox.Tests.Support;
 
@@ -35,7 +36,10 @@ public sealed class ProxmoxCreateTests
         Assert.Equal(1024, machine.MemoryMiB);
         Assert.Equal(20, machine.DiskGiB);
         Assert.True(machine.Running);
-        Assert.Equal("hostpanel", machine.Tags);
+        Assert.Equal(ProviderHarness.ManagedTag, machine.Tags);
+        Assert.Equal(
+            ProxmoxMarkers.Description(ProviderHarness.Installation, ProviderHarness.ServiceId),
+            machine.Description);
         Assert.Equal("root", machine.CloudInitUser);
         Assert.Equal(ProviderHarness.RootPassword, machine.CloudInitPassword);
         Assert.Equal(
@@ -104,7 +108,7 @@ public sealed class ProxmoxCreateTests
         Assert.Equal(0, Harness.Cluster.Count(HttpMethod.Post, "/clone"));
         Assert.Equal(20, machine.DiskGiB);
         Assert.True(machine.Running);
-        Assert.Equal("hostpanel", machine.Tags);
+        Assert.Equal(ProviderHarness.ManagedTag, machine.Tags);
     }
 
     /// <summary>
@@ -124,7 +128,7 @@ public sealed class ProxmoxCreateTests
 
         Assert.Equal(PanelOperationOutcome.AlreadyApplied, retry.Outcome);
         Assert.Equal(1, Harness.Cluster.Count(HttpMethod.Post, "/clone"));
-        Assert.Equal("hostpanel", Harness.Cluster.Find(100)?.Tags);
+        Assert.Equal(ProviderHarness.ManagedTag, Harness.Cluster.Find(100)?.Tags);
     }
 
     /// <summary>
@@ -330,5 +334,21 @@ public sealed class ProxmoxCreateTests
             () => Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None));
 
         Assert.InRange(Harness.Time.Waited.TotalSeconds, 10, 11);
+    }
+
+    /// <summary>
+    /// A machine under the name that another installation of Hostpanel made for a service with the same id is not this
+    /// create's earlier attempt: the name is refused.
+    /// </summary>
+    [Fact]
+    public async Task Create_NameHeldByAnotherInstallation_IsRefusedAsNameInvalid()
+    {
+        var other = Harness.Cluster.AddServer(100, "web-01", ProviderHarness.ServiceId);
+        other.Description = ProxmoxMarkers.Description("0f1e2d3c4b5a6978", ProviderHarness.ServiceId);
+        other.Tags = ProxmoxMarkers.ManagedTag("0f1e2d3c4b5a6978");
+
+        var result = await Harness.Provider.CreateServerAsync(ProviderHarness.Create(), CancellationToken.None);
+
+        Assert.Equal(PanelRefusalReason.NameInvalid, result.Reason);
     }
 }
