@@ -2,75 +2,54 @@ using Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Tests.Domain;
 
-/// <summary>The marks that tell the plugin machines from other ones.</summary>
+/// <summary>The marks that tell one installation's machines from other ones.</summary>
 public sealed class ProxmoxMarkersTests
 {
+    /// <summary>The identity of the installation the tests are written for.</summary>
+    private const string Installation = "a1b2c3d4e5f60718";
+
+    /// <summary>The identity of another installation that uses the same cluster.</summary>
+    private const string Other = "0f1e2d3c4b5a6978";
+
     /// <summary>
-    /// A description is the plugin's own only for exactly the same service, with surrounding white space ignored.
+    /// A description is the plugin's own only for exactly the same installation and service, with surrounding white
+    /// space and lines below the first ignored.
     /// </summary>
     [Fact]
-    public void IsOwnedBy_MatchesTheServiceOnly()
+    public void IsOwnedBy_MatchesTheInstallationAndTheServiceOnly()
     {
-        var description = ProxmoxMarkers.Description(41);
+        var description = ProxmoxMarkers.Description(Installation, 41);
 
-        Assert.True(ProxmoxMarkers.IsOwnedBy(description + "\n", 41));
-        Assert.False(ProxmoxMarkers.IsOwnedBy(description, 4));
-        Assert.False(ProxmoxMarkers.IsOwnedBy(description + "1", 41));
-        Assert.False(ProxmoxMarkers.IsOwnedBy("another machine", 41));
-        Assert.False(ProxmoxMarkers.IsOwnedBy(null, 41));
+        Assert.Equal("Managed by Hostpanel installation a1b2c3d4e5f60718, service 41", description);
+        Assert.True(ProxmoxMarkers.IsOwnedBy(description + "\nnote of the operator", Installation, 41));
+        Assert.True(ProxmoxMarkers.IsOwnedBy("\n  " + description + "  \n", Installation, 41));
+        Assert.False(ProxmoxMarkers.IsOwnedBy(description, Installation, 4));
+        Assert.False(ProxmoxMarkers.IsOwnedBy(description + "1", Installation, 41));
+        Assert.False(ProxmoxMarkers.IsOwnedBy("another machine", Installation, 41));
+        Assert.False(ProxmoxMarkers.IsOwnedBy(null, Installation, 41));
     }
 
     /// <summary>
-    /// The managed, suspended and restart rules read the tag text without regard to case, each tag on its own.
+    /// A machine another installation made for a service with the same id is not this installation's, and neither is
+    /// one a 1.0.x version described without an installation.
     /// </summary>
     [Fact]
-    public void IsManagedIsSuspendedAndIsRestartPending_ReadTheTags()
+    public void IsOwnedBy_AnotherInstallationOrTheOldDescription_IsNotOwned()
     {
-        Assert.True(ProxmoxMarkers.IsManaged("prod;HostPanel"));
-        Assert.False(ProxmoxMarkers.IsManaged("prod;hostpanel-suspended"));
-        Assert.True(ProxmoxMarkers.IsSuspended("hostpanel;hostpanel-suspended"));
-        Assert.False(ProxmoxMarkers.IsSuspended("hostpanel"));
-        Assert.False(ProxmoxMarkers.IsSuspended(null));
-        Assert.True(ProxmoxMarkers.IsRestartPending("hostpanel;Hostpanel-Restart"));
-        Assert.False(ProxmoxMarkers.IsRestartPending("hostpanel;hostpanel-suspended"));
-        Assert.False(ProxmoxMarkers.IsRestartPending(null));
+        Assert.False(ProxmoxMarkers.IsOwnedBy(ProxmoxMarkers.Description(Other, 41), Installation, 41));
+        Assert.False(ProxmoxMarkers.IsOwnedBy("Managed by Hostpanel, service 41", Installation, 41));
     }
 
     /// <summary>
-    /// The size a rebuild records is written in a fixed form on the second line, read back exactly, and the first line
-    /// stays the line that says whose machine it is.
+    /// The managed tag names the installation, is read without regard to case and is not any other tag.
     /// </summary>
     [Fact]
-    public void DescriptionWithSizing_RoundTripsAndStaysOwned()
+    public void IsManaged_ReadsTheTagOfTheInstallationOnly()
     {
-        var sizing = new ProxmoxSizing(2, 4096, 85899345920);
-
-        var description = ProxmoxMarkers.Description(41, sizing);
-
-        Assert.Equal(
-            "Managed by Hostpanel, service 41\nSize at the last rebuild: cores=2 memory=4096 disk=85899345920",
-            description);
-        Assert.Equal(sizing, ProxmoxMarkers.RecordedSizing(description));
-        Assert.True(ProxmoxMarkers.IsOwnedBy(description, 41));
-        Assert.False(ProxmoxMarkers.IsOwnedBy(description, 4));
-    }
-
-    /// <summary>
-    /// Text that is not a complete size line the plugin wrote records no size: no description, no size line, a missing
-    /// member, a member that is not a number, a size of zero and a number that does not fit.
-    /// </summary>
-    /// <param name="description">The description.</param>
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("Managed by Hostpanel, service 41")]
-    [InlineData("Size at the last rebuild: cores=2 memory=4096")]
-    [InlineData("Size at the last rebuild: cores=x memory=4096 disk=1024")]
-    [InlineData("Size at the last rebuild: cores=0 memory=4096 disk=1024")]
-    [InlineData("Size at the last rebuild: cores=2 memory=4096 disk=0")]
-    [InlineData("Size at the last rebuild: cores=2147483648 memory=4096 disk=1024")]
-    public void RecordedSizing_NotACompleteSizeLine_IsNull(string? description)
-    {
-        Assert.Null(ProxmoxMarkers.RecordedSizing(description));
+        Assert.Equal("hostpanel-a1b2c3d4e5f60718", ProxmoxMarkers.ManagedTag(Installation));
+        Assert.True(ProxmoxMarkers.IsManaged("prod;Hostpanel-A1B2C3D4E5F60718", Installation));
+        Assert.False(ProxmoxMarkers.IsManaged("prod;" + ProxmoxMarkers.ManagedTag(Other), Installation));
+        Assert.False(ProxmoxMarkers.IsManaged("hostpanel;hostpanel-suspended;hostpanel-restart", Installation));
+        Assert.False(ProxmoxMarkers.IsManaged(null, Installation));
     }
 }

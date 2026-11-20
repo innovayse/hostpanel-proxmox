@@ -1,5 +1,8 @@
+using Hostpanel.Sdk.Plugins.Store;
 using Innovayse.Hostpanel.Plugins.Proxmox.Application;
+using Innovayse.Hostpanel.Plugins.Proxmox.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Proxmox.Domain.Exceptions;
+using Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure.Storage;
 using Innovayse.Hostpanel.Plugins.Proxmox.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Tests.Application;
@@ -88,6 +91,20 @@ public sealed class ProxmoxChangeTrackerTests
         await Assert.ThrowsAsync<ProxmoxUnreachableException>(
             () => tracker.StartAsync("pve1", 100, CancellationToken.None));
 
+        Assert.True(tracker.HasChanged);
+    }
+
+    /// <summary>A mark written to the plugin store is a change, and a mark that is only read is not.</summary>
+    [Fact]
+    public async Task TrackedMarks_WriteIsAChange_ReadIsNot()
+    {
+        var tracker = Tracker();
+        var marks = new ProxmoxTrackedMarks(new ProxmoxMarkStore(new InMemoryPluginStore(), 7), tracker);
+
+        _ = await marks.IsSetAsync(100, ProxmoxMark.Suspended, CancellationToken.None);
+        Assert.False(tracker.HasChanged);
+
+        await marks.SetAsync(100, ProxmoxMark.Suspended, CancellationToken.None);
         Assert.True(tracker.HasChanged);
     }
 }

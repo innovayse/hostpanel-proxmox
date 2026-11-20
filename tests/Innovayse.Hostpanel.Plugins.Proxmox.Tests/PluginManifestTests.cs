@@ -88,15 +88,52 @@ public sealed class PluginManifestTests
         Assert.Contains(constructor.GetParameters(), parameter => parameter.ParameterType == typeof(IPanelTransport));
     }
 
-    /// <summary>The one setting is the required plans text, under the key the code reads.</summary>
+    /// <summary>The plans text is the one required setting, under the key the code reads.</summary>
     [Fact]
     public void Manifest_DeclaresTheRequiredPlansSetting()
     {
-        var setting = Assert.Single(Load().GetSettings());
+        var setting = Assert.Single(Load().GetSettings(), candidate => candidate.Key == ProxmoxConfigKeys.Plans);
 
-        Assert.Equal(ProxmoxConfigKeys.Plans, setting.Key);
         Assert.Equal(PluginSettingType.Textarea, setting.Type);
         Assert.True(setting.Required);
+        Assert.Single(Load().GetSettings(), candidate => candidate.Required);
+    }
+
+    /// <summary>
+    /// Every other setting is optional and declared under the key the code reads, with a range for the timeout, so the
+    /// host shows what the plugin reads and a plugin with none saved works as before.
+    /// </summary>
+    [Fact]
+    public void Manifest_DeclaresTheOptionalSettingsTheCodeReads()
+    {
+        var settings = Load().GetSettings().ToDictionary(setting => setting.Key);
+
+        Assert.Equal(PluginSettingType.Number, settings[ProxmoxConfigKeys.TaskTimeoutSeconds].Type);
+        Assert.Equal(ProxmoxTiming.MinTimeoutSeconds, settings[ProxmoxConfigKeys.TaskTimeoutSeconds].Min);
+        Assert.Equal(ProxmoxTiming.MaxTimeoutSeconds, settings[ProxmoxConfigKeys.TaskTimeoutSeconds].Max);
+        foreach (var key in new[]
+        {
+            ProxmoxConfigKeys.CloneStorage,
+            ProxmoxConfigKeys.ClonePool,
+            ProxmoxConfigKeys.CloneTargetNode,
+            ProxmoxConfigKeys.CloneFormat,
+        })
+        {
+            Assert.Equal(PluginSettingType.Text, settings[key].Type);
+        }
+
+        Assert.Equal(6, settings.Count);
+        Assert.DoesNotContain(settings.Values, setting => setting.Key != ProxmoxConfigKeys.Plans && setting.Required);
+    }
+
+    /// <summary>
+    /// The plugin asks the transport for the client of a server, which needs SDK 3.7.0 and so a host of 0.5.0 or later.
+    /// On an older host the call fails with a missing method error.
+    /// </summary>
+    [Fact]
+    public void Manifest_MinHostVersion_IsTheFirstHostThatShipsTheSdkMembersTheCodeCalls()
+    {
+        Assert.Equal("0.5.0", Load().MinHostVersion);
     }
 
     /// <summary>The manifest version equals the assembly version, so a release cannot ship a stale manifest.</summary>

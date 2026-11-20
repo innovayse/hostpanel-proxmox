@@ -37,6 +37,12 @@ internal sealed class ProxmoxReports
     /// <summary>Finds the machine of a service.</summary>
     private readonly ProxmoxInventory _inventory;
 
+    /// <summary>What the plugin remembers about the machines; it says which listed server is suspended.</summary>
+    private readonly IProxmoxMarks _marks;
+
+    /// <summary>The identity of this installation, which the tag of a machine it made carries.</summary>
+    private readonly string _installation;
+
     /// <summary>The text of the plans setting, used to name the plan a listed server is on.</summary>
     private readonly string? _plansText;
 
@@ -49,18 +55,24 @@ internal sealed class ProxmoxReports
     /// <summary>Initializes the reports.</summary>
     /// <param name="api">The platform the figures are read from.</param>
     /// <param name="inventory">Finds the machine of a service.</param>
+    /// <param name="marks">What the plugin remembers about the machines.</param>
+    /// <param name="installation">The identity of this installation.</param>
     /// <param name="plansText">The text of the plans setting, or <see langword="null"/> when none is saved.</param>
     /// <param name="time">The clock the usage figures are stamped with.</param>
     /// <param name="logger">Structured logger.</param>
     public ProxmoxReports(
         IProxmoxApi api,
         ProxmoxInventory inventory,
+        IProxmoxMarks marks,
+        string installation,
         string? plansText,
         TimeProvider time,
         ILogger logger)
     {
         _api = api;
         _inventory = inventory;
+        _marks = marks;
+        _installation = installation;
         _plansText = plansText;
         _time = time;
         _logger = logger;
@@ -101,19 +113,22 @@ internal sealed class ProxmoxReports
         var catalogue = ProxmoxPlanCatalogue.Parse(_plansText);
         var machines = await _api.ListMachinesAsync(ct);
         var window = machines
-            .Where(machine => machine.IsManaged && machine.Vmid > after)
+            .Where(machine => ProxmoxMarkers.IsManaged(machine.Tags, _installation) && machine.Vmid > after)
             .OrderBy(machine => machine.Vmid)
             .Take(ServersPerPage + 1)
             .ToList();
-        var accounts = window
-            .Take(ServersPerPage)
-            .Select(machine => new PanelAccount(
+        var accounts = new List<PanelAccount>();
+        foreach (var machine in window.Take(ServersPerPage))
+        {
+            var suspended = await _marks.IsSetAsync(machine.Vmid, ProxmoxMark.Suspended, ct);
+            accounts.Add(new PanelAccount(
                 ProxmoxVmIds.Format(machine.Vmid),
                 machine.Name,
-                machine.IsSuspended ? PanelAccountStatus.Suspended : PanelAccountStatus.Active,
+                suspended ? PanelAccountStatus.Suspended : PanelAccountStatus.Active,
                 catalogue.Match(machine.Cores, machine.MemoryBytes, machine.DiskBytes),
-                null))
-            .ToList();
+                null));
+        }
+
         var next = window.Count > ServersPerPage ? ProxmoxVmIds.Format(window[ServersPerPage - 1].Vmid) : null;
         return PanelAccountListResult.Page(accounts, next);
     }
@@ -169,7 +184,8 @@ internal sealed class ProxmoxReports
         {
             var version = await _api.GetVersionAsync(ct);
             var machines = await _api.ListMachinesAsync(ct);
-            return PanelConnectionTestResult.Connected(version, machines.Count(machine => machine.IsManaged));
+            var managed = machines.Count(machine => ProxmoxMarkers.IsManaged(machine.Tags, _installation));
+            return PanelConnectionTestResult.Connected(version, managed);
         }
         catch (ProxmoxAccessDeniedException)
         {

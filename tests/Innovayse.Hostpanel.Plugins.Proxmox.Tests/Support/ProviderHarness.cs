@@ -1,7 +1,9 @@
 using Hostpanel.Sdk.Plugins.Provisioning;
+using Hostpanel.Sdk.Plugins.Store;
 using Hostpanel.Sdk.Plugins.VirtualServers;
 using Innovayse.Hostpanel.Plugins.Proxmox.Application;
 using Innovayse.Hostpanel.Plugins.Proxmox.Domain;
+using Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure.Storage;
 using Microsoft.Extensions.Configuration;
 
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Tests.Support;
@@ -28,6 +30,15 @@ internal sealed class ProviderHarness
     /// <summary>The root password every sample create uses; synthetic.</summary>
     public const string RootPassword = "Sample-root-pass-7312";
 
+    /// <summary>The identity the harness gives the installation, as if an earlier call had made it.</summary>
+    public const string Installation = "a1b2c3d4e5f60718";
+
+    /// <summary>The tag a finished machine of the installation carries.</summary>
+    public const string ManagedTag = "hostpanel-" + Installation;
+
+    /// <summary>The host's id of the server every sample context uses.</summary>
+    public const int ServerId = 7;
+
     /// <summary>The host's id of the service every sample context is for.</summary>
     public const int ServiceId = 41;
 
@@ -39,17 +50,29 @@ internal sealed class ProviderHarness
 
     /// <summary>Initializes the harness with a cluster that holds one template, <c>debian-12</c>.</summary>
     /// <param name="plans">The text of the plans setting, or <see langword="null"/> for none.</param>
-    public ProviderHarness(string? plans = SamplePlans)
+    /// <param name="settings">
+    /// Other settings of the plugin by key (for example <c>clone_storage</c>), or <see langword="null"/> for none.
+    /// </param>
+    public ProviderHarness(string? plans = SamplePlans, IReadOnlyDictionary<string, string?>? settings = null)
     {
         Cluster = new FakeProxmox();
         Cluster.AddTemplate(TemplateVmid, "debian-12");
         Transport = new FakePanelTransport(Cluster);
         Log = new RecordingLogger<ProxmoxVirtualServerProvider>();
+        Store = new InMemoryPluginStore();
+
+        // The in memory store completes at once, so a constructor can seed it without awaiting.
+        Store.SetAsync(ProxmoxMarkKeys.Installation, Installation, CancellationToken.None).GetAwaiter().GetResult();
+        Marks = new ProxmoxMarkStore(Store, ServerId);
         Time = new SteppingTimeProvider(Now);
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["integration:proxmox:plans"] = plans })
-            .Build();
-        Provider = new ProxmoxVirtualServerProvider(configuration, Log, Transport, Time, Timing);
+        var values = new Dictionary<string, string?> { ["integration:proxmox:plans"] = plans };
+        foreach (var setting in settings ?? new Dictionary<string, string?>())
+        {
+            values["integration:proxmox:" + setting.Key] = setting.Value;
+        }
+
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+        Provider = new ProxmoxVirtualServerProvider(configuration, Log, Transport, Store, Time, Timing);
     }
 
     /// <summary>Gets the timing the harness runs with: a one second pause and a ten second wait.</summary>
@@ -60,6 +83,12 @@ internal sealed class ProviderHarness
 
     /// <summary>Gets the fake transport.</summary>
     public FakePanelTransport Transport { get; }
+
+    /// <summary>Gets the plugin store the provider keeps its marks in.</summary>
+    public InMemoryPluginStore Store { get; }
+
+    /// <summary>Gets the marks of the sample server's cluster, over the same store the provider uses.</summary>
+    public ProxmoxMarkStore Marks { get; }
 
     /// <summary>Gets the logger the provider writes to.</summary>
     public RecordingLogger<ProxmoxVirtualServerProvider> Log { get; }
@@ -74,7 +103,7 @@ internal sealed class ProviderHarness
     /// <returns>The server connection.</returns>
     public static PanelServerConnection Server()
     {
-        return new PanelServerConnection(7, "pve-test", Host, null, null, true, TokenId, null, TokenSecret);
+        return new PanelServerConnection(ServerId, "pve-test", Host, null, null, true, TokenId, null, TokenSecret);
     }
 
     /// <summary>Builds the service of a machine.</summary>

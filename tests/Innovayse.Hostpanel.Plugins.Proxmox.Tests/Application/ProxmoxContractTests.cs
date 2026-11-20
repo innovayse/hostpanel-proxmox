@@ -2,6 +2,7 @@ using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Hostpanel.Sdk.Plugins.VirtualServers;
 using Innovayse.Hostpanel.Plugins.Proxmox.Domain;
+using Innovayse.Hostpanel.Plugins.Proxmox.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Proxmox.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Tests.Application;
@@ -87,8 +88,8 @@ public sealed class ProxmoxContractTests
             100,
             "web-01",
             ProviderHarness.ServiceId,
-            running: false,
-            tags: "hostpanel;hostpanel-suspended");
+            running: false);
+        await Harness.Marks.SetAsync(100, ProxmoxMark.Suspended, CancellationToken.None);
 
         var first = await VirtualServerContract.AssertUnsuspendIsIdempotentAsync(
             Harness.Provider,
@@ -97,8 +98,9 @@ public sealed class ProxmoxContractTests
             CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
-        Assert.Equal("hostpanel", Harness.Cluster.Find(100)?.Tags);
-        Assert.Equal(1, Harness.Cluster.Count(HttpMethod.Put, "/config"));
+        Assert.False(await Harness.Marks.IsSetAsync(100, ProxmoxMark.Suspended, CancellationToken.None));
+        Assert.Equal(ProviderHarness.ManagedTag, Harness.Cluster.Find(100)?.Tags);
+        Assert.Equal(0, Harness.Cluster.Count(HttpMethod.Put, "/config"));
     }
 
     /// <summary>A repeated terminate deletes the machine once and then answers that it is already gone.</summary>
@@ -169,8 +171,8 @@ public sealed class ProxmoxContractTests
             100,
             "web-01",
             ProviderHarness.ServiceId,
-            running: false,
-            tags: "hostpanel;hostpanel-suspended");
+            running: false);
+        await Harness.Marks.SetAsync(100, ProxmoxMark.Suspended, CancellationToken.None);
 
         await VirtualServerContract.AssertSuspendedServerIsNotStartedAsync(
             Harness.Provider,

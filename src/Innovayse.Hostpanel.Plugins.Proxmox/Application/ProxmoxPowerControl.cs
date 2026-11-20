@@ -12,7 +12,7 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Application;
 /// The power operations of a server: start, stop, restart, suspend and unsuspend. Each looks at the machine first and
 /// acts only when the wanted state is not there, so a repeat answers <see cref="PanelOperationOutcome.AlreadyApplied"/>
 /// and changes nothing. Proxmox VE has no suspension of its own, so a suspended server is a stopped machine that
-/// carries a tag, and a machine with the tag is never started for the client.
+/// is marked in the plugin store, and a machine with the mark is never started for the client.
 /// </summary>
 internal sealed class ProxmoxPowerControl
 {
@@ -25,8 +25,8 @@ internal sealed class ProxmoxPowerControl
     /// <summary>Finds the machine of a service.</summary>
     private readonly ProxmoxInventory _inventory;
 
-    /// <summary>Writes the suspension tag.</summary>
-    private readonly ProxmoxTagWriter _tags;
+    /// <summary>What the plugin remembers about the machines: the suspension and the restart that is due.</summary>
+    private readonly IProxmoxMarks _marks;
 
     /// <summary>Structured logger; it receives ids and never a name, a credential or a platform sentence.</summary>
     private readonly ILogger _logger;
@@ -35,19 +35,19 @@ internal sealed class ProxmoxPowerControl
     /// <param name="api">The platform the machines are driven through.</param>
     /// <param name="waiter">Waits for the tasks the power calls start.</param>
     /// <param name="inventory">Finds the machine of a service.</param>
-    /// <param name="tags">Writes the suspension tag.</param>
+    /// <param name="marks">What the plugin remembers about the machines.</param>
     /// <param name="logger">Structured logger.</param>
     public ProxmoxPowerControl(
         IProxmoxApi api,
         ProxmoxWaiter waiter,
         ProxmoxInventory inventory,
-        ProxmoxTagWriter tags,
+        IProxmoxMarks marks,
         ILogger logger)
     {
         _api = api;
         _waiter = waiter;
         _inventory = inventory;
-        _tags = tags;
+        _marks = marks;
         _logger = logger;
     }
 
@@ -90,7 +90,7 @@ internal sealed class ProxmoxPowerControl
     }
 
     /// <summary>
-    /// Powers a server off. A stop by the client is final: it also removes the restart tag, so a later plan change or
+    /// Powers a server off. A stop by the client is final: it also clears the restart mark, so a later plan change or
     /// password reset does not start a server the client stopped.
     /// </summary>
     /// <param name="service">The service and the reference of its machine.</param>
@@ -111,7 +111,7 @@ internal sealed class ProxmoxPowerControl
 
         if (server.Vm.Power == ProxmoxPower.Stopped)
         {
-            await _tags.RemoveAsync(server.Vm.Node, server.Vm.Vmid, server.Config.Tags, ProxmoxMarkers.RestartTag, ct);
+            await _marks.ClearAsync(server.Vm.Vmid, ProxmoxMark.RestartPending, ct);
             return PanelActionResult.AlreadyDone();
         }
 
@@ -121,7 +121,7 @@ internal sealed class ProxmoxPowerControl
         }
 
         await EnsureStoppedAsync(server.Vm, ct);
-        await _tags.RemoveAsync(server.Vm.Node, server.Vm.Vmid, server.Config.Tags, ProxmoxMarkers.RestartTag, ct);
+        await _marks.ClearAsync(server.Vm.Vmid, ProxmoxMark.RestartPending, ct);
         _logger.LogInformation(ProxmoxLogMessages.Stopped, server.Vm.Vmid, service.ServiceId);
         return PanelActionResult.Done();
     }
@@ -160,14 +160,14 @@ internal sealed class ProxmoxPowerControl
     }
 
     /// <summary>
-    /// Suspends a server: the tag goes on first and the machine is powered off after, so a call that stops half way is
-    /// finished by its retry, which sees a tagged machine that still runs and powers it off. A suspension is final too:
-    /// the same write takes the restart tag off, so a later plan change or password reset does not start the server.
+    /// Suspends a server: the mark is set first and the machine is powered off after, so a call that stops half way is
+    /// finished by its retry, which sees a marked machine that still runs and powers it off. A suspension is final too:
+    /// the restart mark is cleared with it, so a later plan change or password reset does not start the server.
     /// </summary>
     /// <param name="service">The service and the reference of its machine.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
-    /// <c>Succeeded</c>, <c>AlreadyApplied</c> for a server that is tagged and stopped, <c>NotFound</c>, or
+    /// <c>Succeeded</c>, <c>AlreadyApplied</c> for a server that is marked and stopped, <c>NotFound</c>, or
     /// <c>Refused</c> with <see cref="PanelRefusalReason.Other"/> for one in a state other than running or stopped.
     /// </returns>
     /// <exception cref="ProxmoxTaskFailedException">The shutdown task ended without success.</exception>
@@ -182,7 +182,7 @@ internal sealed class ProxmoxPowerControl
 
         if (server.IsSuspended && server.Vm.Power == ProxmoxPower.Stopped)
         {
-            await _tags.RemoveAsync(server.Vm.Node, server.Vm.Vmid, server.Config.Tags, ProxmoxMarkers.RestartTag, ct);
+            await _marks.ClearAsync(server.Vm.Vmid, ProxmoxMark.RestartPending, ct);
             return PanelActionResult.AlreadyDone();
         }
 
@@ -191,13 +191,8 @@ internal sealed class ProxmoxPowerControl
             return PanelActionResult.Refused(PanelRefusalReason.Other);
         }
 
-        await _tags.ReplaceAsync(
-            server.Vm.Node,
-            server.Vm.Vmid,
-            server.Config.Tags,
-            ProxmoxMarkers.SuspendedTag,
-            ProxmoxMarkers.RestartTag,
-            ct);
+        await _marks.SetAsync(server.Vm.Vmid, ProxmoxMark.Suspended, ct);
+        await _marks.ClearAsync(server.Vm.Vmid, ProxmoxMark.RestartPending, ct);
         await EnsureStoppedAsync(server.Vm, ct);
         _logger.LogInformation(ProxmoxLogMessages.Suspended, server.Vm.Vmid, service.ServiceId);
         return PanelActionResult.Done();
@@ -222,7 +217,7 @@ internal sealed class ProxmoxPowerControl
             return PanelActionResult.AlreadyDone();
         }
 
-        await _tags.RemoveAsync(server.Vm.Node, server.Vm.Vmid, server.Config.Tags, ProxmoxMarkers.SuspendedTag, ct);
+        await _marks.ClearAsync(server.Vm.Vmid, ProxmoxMark.Suspended, ct);
         _logger.LogInformation(ProxmoxLogMessages.Unsuspended, server.Vm.Vmid, service.ServiceId);
         return PanelActionResult.Done();
     }
@@ -273,8 +268,8 @@ internal sealed class ProxmoxPowerControl
 
     /// <summary>
     /// Takes a machine down for a change that needs it stopped, and says whether it has to be started afterwards. A
-    /// machine that runs gets the restart tag first and is shut down second, so a call that stops half way leaves the
-    /// tag behind and the retry knows the machine ran: it finds the machine stopped, reads the tag and starts it.
+    /// machine that runs gets the restart mark first and is shut down second, so a call that stops half way leaves the
+    /// mark behind and the retry knows the machine ran: it finds the machine stopped, reads the mark and starts it.
     /// </summary>
     /// <param name="server">The machine and its configuration, read when it was found.</param>
     /// <param name="ct">Cancellation token.</param>
@@ -289,7 +284,7 @@ internal sealed class ProxmoxPowerControl
     {
         if (server.Vm.Power == ProxmoxPower.Running)
         {
-            await _tags.AddAsync(server.Vm.Node, server.Vm.Vmid, server.Config.Tags, ProxmoxMarkers.RestartTag, ct);
+            await _marks.SetAsync(server.Vm.Vmid, ProxmoxMark.RestartPending, ct);
         }
 
         await EnsureStoppedAsync(server.Vm, ct);
@@ -298,18 +293,17 @@ internal sealed class ProxmoxPowerControl
 
     /// <summary>
     /// Starts a machine that <see cref="StopForChangeAsync"/> took down, or that an earlier call left stopped, and then
-    /// removes the restart tag. The tag goes last, so a start that fails is tried again by the next call.
+    /// clears the restart mark. The mark goes last, so a start that fails is tried again by the next call.
     /// </summary>
     /// <param name="server">The machine and its configuration, read when it was found.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>A task that completes when the machine runs and no longer carries the restart tag.</returns>
+    /// <returns>A task that completes when the machine runs and no longer has the restart mark.</returns>
     /// <exception cref="ProxmoxTaskFailedException">The start task ended without success.</exception>
     /// <exception cref="ProxmoxTimeoutException">The start task was still running when the wait ran out.</exception>
     public async Task StartAfterChangeAsync(ProxmoxServer server, CancellationToken ct)
     {
         await EnsureRunningAsync(server.Vm.Node, server.Vm.Vmid, ct);
-        var tags = ProxmoxTags.Add(server.Config.Tags, ProxmoxMarkers.RestartTag);
-        await _tags.RemoveAsync(server.Vm.Node, server.Vm.Vmid, tags, ProxmoxMarkers.RestartTag, ct);
+        await _marks.ClearAsync(server.Vm.Vmid, ProxmoxMark.RestartPending, ct);
     }
 
     /// <summary>Sends the start and waits for it.</summary>

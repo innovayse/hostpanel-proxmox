@@ -1,6 +1,8 @@
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Hostpanel.Sdk.Plugins.VirtualServers;
+using Innovayse.Hostpanel.Plugins.Proxmox.Domain;
+using Innovayse.Hostpanel.Plugins.Proxmox.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Proxmox.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.Proxmox.Tests.Support;
 
@@ -122,8 +124,8 @@ public sealed class ProxmoxReportsTests
             100,
             "web-01",
             ProviderHarness.ServiceId,
-            running: false,
-            tags: "hostpanel;hostpanel-suspended");
+            running: false);
+        await Harness.Marks.SetAsync(100, ProxmoxMark.Suspended, CancellationToken.None);
         Harness.Cluster.AddServer(101, "web-02", 42).Lock = "clone";
         Harness.Cluster.Find(101)!.LockReadsLeft = 100;
 
@@ -156,14 +158,19 @@ public sealed class ProxmoxReportsTests
 
     /// <summary>
     /// The listing names the plan a server is on when exactly one plan fits it, shows suspension, and lists only
-    /// machines the plugin made: templates, containers and other machines are left out.
+    /// machines this installation made: templates, containers, other machines and the machines of another installation
+    /// on the same cluster are left out.
     /// </summary>
     [Fact]
     public async Task ListServers_ReportsStatusAndPlan()
     {
         Harness.Cluster.AddServer(100, "web-01", 1);
-        Harness.Cluster.AddServer(101, "web-02", 2, running: false, tags: "hostpanel;hostpanel-suspended").Cores = 3;
+        Harness.Cluster.AddServer(101, "web-02", 2, running: false).Cores = 3;
+        await Harness.Marks.SetAsync(101, ProxmoxMark.Suspended, CancellationToken.None);
         Harness.Cluster.AddStranger(102, "someone-elses");
+        var other = Harness.Cluster.AddServer(103, "web-03", 3);
+        other.Description = ProxmoxMarkers.Description("0f1e2d3c4b5a6978", 3);
+        other.Tags = ProxmoxMarkers.ManagedTag("0f1e2d3c4b5a6978");
 
         var page = await Harness.Provider.ListServersAsync(
             new PanelListAccountsContext(ProviderHarness.Server(), null),

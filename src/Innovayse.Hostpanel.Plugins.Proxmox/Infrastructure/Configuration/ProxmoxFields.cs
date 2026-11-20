@@ -91,6 +91,20 @@ internal static class ProxmoxFields
     /// <summary>The parameter of a clone that asks for a full copy of the disks instead of a linked one.</summary>
     public const string Full = "full";
 
+    /// <summary>The parameter of a clone that names the storage the disks go to.</summary>
+    public const string Storage = "storage";
+
+    /// <summary>The parameter of a clone that names the resource pool the machine joins.</summary>
+    public const string Pool = "pool";
+
+    /// <summary>
+    /// The parameter of a clone that names the node it is made on; the platform accepts it for another node only.
+    /// </summary>
+    public const string Target = "target";
+
+    /// <summary>The parameter of a full clone that names the disk format on a file storage.</summary>
+    public const string Format = "format";
+
     /// <summary>The parameter of a change that holds the user the cloud-init password is for.</summary>
     public const string CloudInitUser = "ciuser";
 
@@ -99,9 +113,6 @@ internal static class ProxmoxFields
 
     /// <summary>The parameter of a change that holds the public keys, URL encoded.</summary>
     public const string SshKeys = "sshkeys";
-
-    /// <summary>The parameter of a change that lists the settings to remove.</summary>
-    public const string Delete = "delete";
 
     /// <summary>The parameter of a resize that names the disk.</summary>
     public const string Disk = "disk";

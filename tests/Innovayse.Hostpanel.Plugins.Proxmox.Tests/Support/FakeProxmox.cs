@@ -121,8 +121,8 @@ internal sealed class FakeProxmox : HttpMessageHandler
     }
 
     /// <summary>
-    /// Adds a machine the way the plugin would have made it: its description names the service and it carries the
-    /// managed tag.
+    /// Adds a machine the way the plugin would have made it: its description names the installation and the service and
+    /// it carries the installation's managed tag.
     /// </summary>
     /// <param name="vmid">The id.</param>
     /// <param name="name">The name.</param>
@@ -135,14 +135,14 @@ internal sealed class FakeProxmox : HttpMessageHandler
         string name,
         int serviceId,
         bool running = true,
-        string? tags = ProxmoxMarkers.ManagedTag)
+        string? tags = ProviderHarness.ManagedTag)
     {
         var machine = new FakeMachine
         {
             Vmid = vmid,
             Name = name,
             Running = running,
-            Description = ProxmoxMarkers.Description(serviceId),
+            Description = ProxmoxMarkers.Description(ProviderHarness.Installation, serviceId),
             Tags = tags,
             Cores = 1,
             MemoryMiB = 1024,
@@ -515,7 +515,7 @@ internal sealed class FakeProxmox : HttpMessageHandler
         var machine = new FakeMachine
         {
             Vmid = newId,
-            Node = template.Node,
+            Node = form.GetValueOrDefault("target") ?? template.Node,
             Name = form.GetValueOrDefault("name"),
             Description = form.GetValueOrDefault("description"),
             Cores = template.Cores,
@@ -552,9 +552,6 @@ internal sealed class FakeProxmox : HttpMessageHandler
                     break;
                 case "tags":
                     machine.Tags = value;
-                    break;
-                case "delete" when value == "tags":
-                    machine.Tags = null;
                     break;
                 case "ciuser":
                     machine.CloudInitUser = value;
