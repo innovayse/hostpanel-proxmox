@@ -63,7 +63,10 @@ public sealed class ProxmoxContractTests
         Assert.Equal(1, Harness.Cluster.Count(HttpMethod.Post, "/status/shutdown"));
     }
 
-    /// <summary>A repeated suspend suspends once: the tag is written once and the machine is stopped once.</summary>
+    /// <summary>
+    /// A repeated suspend suspends once: the mark is kept in the plugin store and never written to the machine, and
+    /// the machine is stopped once.
+    /// </summary>
     [Fact]
     public async Task Suspend_Repeated_SuspendsOnce()
     {
@@ -77,7 +80,8 @@ public sealed class ProxmoxContractTests
 
         Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
         Assert.Equal(1, Harness.Cluster.Count(HttpMethod.Post, "/status/shutdown"));
-        Assert.Equal(1, Harness.Cluster.Count(HttpMethod.Put, "/config"));
+        Assert.True(await Harness.Marks.IsSetAsync(100, ProxmoxMark.Suspended, CancellationToken.None));
+        Assert.Equal(0, Harness.Cluster.Count(HttpMethod.Put, "/config"));
     }
 
     /// <summary>A repeated unsuspend lifts the suspension once.</summary>
