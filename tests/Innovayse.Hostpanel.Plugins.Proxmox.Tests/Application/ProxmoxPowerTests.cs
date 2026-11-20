@@ -95,7 +95,7 @@ public sealed class ProxmoxPowerTests
         Assert.False(machine.Running);
         Assert.True(await Harness.Marks.IsSetAsync(100, ProxmoxMark.Suspended, CancellationToken.None));
         Assert.Equal(ProviderHarness.ManagedTag, machine.Tags);
-        Assert.Empty(Harness.Cluster.Changes.Where(change => change.Path.EndsWith("/config", StringComparison.Ordinal)));
+        Assert.DoesNotContain(Harness.Cluster.Changes, change => change.Path.EndsWith("/config", StringComparison.Ordinal));
         Assert.Equal(PanelRefusalReason.AccessDenied, start.Reason);
     }
 
