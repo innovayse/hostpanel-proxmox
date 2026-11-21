@@ -25,6 +25,18 @@ public sealed class ProxmoxEndpointTests
         Assert.Equal("https://pve.example.test:8443/api2/json/", endpoint?.BaseAddress.ToString());
     }
 
+    /// <summary>An IPv6 literal, bracketed or not, is written in brackets in the address.</summary>
+    /// <param name="host">The saved host name.</param>
+    [Theory]
+    [InlineData("2001:db8::1")]
+    [InlineData("[2001:db8::1]")]
+    public void TryCreate_Ipv6Literal_IsBracketed(string host)
+    {
+        var endpoint = ProxmoxEndpoint.TryCreate(ProviderHarness.Server() with { Hostname = host });
+
+        Assert.Equal("https://[2001:db8::1]:8006/api2/json/", endpoint?.BaseAddress.ToString());
+    }
+
     /// <summary>A server saved without SSL gets no endpoint, because the token would travel in clear text.</summary>
     [Fact]
     public void TryCreate_PlainHttp_GivesNoEndpoint()
@@ -52,6 +64,8 @@ public sealed class ProxmoxEndpointTests
     [InlineData("hostpanel@pve!panel", "sec\r\nret", "pve.example.test", null)]
     [InlineData("hostpanel@pve!panel", "secret", "", null)]
     [InlineData("hostpanel@pve!panel", "secret", "bad host", null)]
+    [InlineData("hostpanel@pve!panel", "secret", "pve.example.test/api", null)]
+    [InlineData("hostpanel@pve!panel", "secret", "admin@pve.example.test", null)]
     [InlineData("hostpanel@pve!panel", "secret", "pve.example.test", 0)]
     [InlineData("hostpanel@pve!panel", "secret", "pve.example.test", 70000)]
     public void TryCreate_UnusableServer_GivesNoEndpoint(string? username, string? secret, string host, int? port)

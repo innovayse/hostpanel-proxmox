@@ -1,3 +1,4 @@
+using Hostpanel.Sdk.Plugins.VirtualServers;
 using Innovayse.Hostpanel.Plugins.Proxmox.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 using Innovayse.Hostpanel.Plugins.Proxmox.Domain.Enums;
@@ -110,6 +111,96 @@ internal sealed class ProxmoxChangeTracker : IProxmoxApi
     public Task<ProxmoxTask> DeleteAsync(string node, int vmid, CancellationToken ct)
     {
         return WriteAsync(() => _api.DeleteAsync(node, vmid, ct));
+    }
+
+    /// <inheritdoc/>
+    public Task<IReadOnlyList<ProxmoxSnapshot>> ListSnapshotsAsync(string node, int vmid, CancellationToken ct)
+    {
+        return _api.ListSnapshotsAsync(node, vmid, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<ProxmoxTask> CreateSnapshotAsync(string node, int vmid, string name, CancellationToken ct)
+    {
+        return WriteAsync(() => _api.CreateSnapshotAsync(node, vmid, name, ct));
+    }
+
+    /// <inheritdoc/>
+    public Task<ProxmoxTask> DeleteSnapshotAsync(string node, int vmid, string name, CancellationToken ct)
+    {
+        return WriteAsync(() => _api.DeleteSnapshotAsync(node, vmid, name, ct));
+    }
+
+    /// <inheritdoc/>
+    public Task<ProxmoxTask> RollbackSnapshotAsync(string node, int vmid, string name, CancellationToken ct)
+    {
+        return WriteAsync(() => _api.RollbackSnapshotAsync(node, vmid, name, ct));
+    }
+
+    /// <inheritdoc/>
+    public Task<IReadOnlyList<ProxmoxBackup>> ListBackupsAsync(
+        string node,
+        string storage,
+        int vmid,
+        CancellationToken ct)
+    {
+        return _api.ListBackupsAsync(node, storage, vmid, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<ProxmoxTask> StartBackupAsync(
+        string node,
+        int vmid,
+        string storage,
+        string notes,
+        CancellationToken ct)
+    {
+        return WriteAsync(() => _api.StartBackupAsync(node, vmid, storage, notes, ct));
+    }
+
+    /// <inheritdoc/>
+    public Task<ProxmoxTask?> DeleteBackupAsync(string node, string storage, string volid, CancellationToken ct)
+    {
+        return WriteAsync(() => _api.DeleteBackupAsync(node, storage, volid, ct));
+    }
+
+    /// <inheritdoc/>
+    public Task<ProxmoxTask> RestoreBackupAsync(string node, int vmid, string volid, CancellationToken ct)
+    {
+        return WriteAsync(() => _api.RestoreBackupAsync(node, vmid, volid, ct));
+    }
+
+    /// <inheritdoc/>
+    public Task<ProxmoxFirewallOptions> GetFirewallOptionsAsync(string node, int vmid, CancellationToken ct)
+    {
+        return _api.GetFirewallOptionsAsync(node, vmid, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task OpenFirewallAsync(string node, int vmid, CancellationToken ct)
+    {
+        return WriteAsync(() => _api.OpenFirewallAsync(node, vmid, ct));
+    }
+
+    /// <inheritdoc/>
+    public Task<IReadOnlyList<ProxmoxFirewallEntry>> ListFirewallRulesAsync(
+        string node,
+        int vmid,
+        CancellationToken ct)
+    {
+        return _api.ListFirewallRulesAsync(node, vmid, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task AddFirewallRuleAsync(string node, int vmid, VirtualServerFirewallRule rule, CancellationToken ct)
+    {
+        return WriteAsync(() => _api.AddFirewallRuleAsync(node, vmid, rule, ct));
+    }
+
+    /// <inheritdoc/>
+    public Task DeleteFirewallRuleAsync(string node, int vmid, int position, CancellationToken ct)
+    {
+        return WriteAsync(() => _api.DeleteFirewallRuleAsync(node, vmid, position, ct));
     }
 
     /// <inheritdoc/>

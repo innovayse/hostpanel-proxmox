@@ -41,4 +41,10 @@ internal static class ProxmoxProblems
 
     /// <summary>An entry of the resource list holds no node.</summary>
     public const string EntryWithoutNode = "an entry holds no node";
+
+    /// <summary>An entry of a snapshot, backup or firewall listing holds no name, volume id or position.</summary>
+    public const string EntryWithoutKey = "an entry holds no name, volume or position";
+
+    /// <summary>The firewall options answer holds no options.</summary>
+    public const string NoFirewallOptions = "the answer holds no firewall options";
 }

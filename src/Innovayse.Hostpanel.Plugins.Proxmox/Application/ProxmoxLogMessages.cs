@@ -46,4 +46,22 @@ internal static class ProxmoxLogMessages
 
     /// <summary>The platform did not accept the token of a server.</summary>
     public const string TokenNotAccepted = "Proxmox VE did not accept the token of server {ServerId}.";
+
+    /// <summary>A snapshot was taken.</summary>
+    public const string SnapshotCreated = "Proxmox VE server {Vmid} of service {ServiceId} got a snapshot.";
+
+    /// <summary>A snapshot was deleted.</summary>
+    public const string SnapshotDeleted = "Proxmox VE server {Vmid} of service {ServiceId} lost a snapshot.";
+
+    /// <summary>A server was returned to a snapshot or a backup.</summary>
+    public const string Restored = "Proxmox VE server {Vmid} of service {ServiceId} restored.";
+
+    /// <summary>A backup of a server was started.</summary>
+    public const string BackupStarted = "Proxmox VE server {Vmid} of service {ServiceId} got a backup started.";
+
+    /// <summary>A backup of a server was deleted.</summary>
+    public const string BackupDeleted = "Proxmox VE server {Vmid} of service {ServiceId} lost a backup.";
+
+    /// <summary>The firewall rules of a server were changed.</summary>
+    public const string FirewallChanged = "Proxmox VE server {Vmid} of service {ServiceId} got new firewall rules.";
 }

@@ -13,13 +13,15 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 /// <param name="CloudInitUser">The user the cloud-init password belongs to.</param>
 /// <param name="CloudInitPassword">The password to set for the cloud-init user. Secret.</param>
 /// <param name="SshPublicKey">A public key to authorize for the cloud-init user, as written in a key file.</param>
+/// <param name="Net0">The complete configuration text of the first network interface to set.</param>
 internal sealed record ProxmoxConfigChange(
     int? Cores = null,
     int? MemoryMiB = null,
     string? Tags = null,
     string? CloudInitUser = null,
     string? CloudInitPassword = null,
-    string? SshPublicKey = null)
+    string? SshPublicKey = null,
+    string? Net0 = null)
 {
     /// <summary>The text printed for a member that is not set.</summary>
     private const string NullText = "null";
@@ -44,6 +46,7 @@ internal sealed record ProxmoxConfigChange(
         builder.Append(MemberSeparator).Append(nameof(CloudInitPassword)).Append(Assign);
         builder.Append(CloudInitPassword is null ? NullText : SecretMask.Text);
         builder.Append(MemberSeparator).Append(nameof(SshPublicKey)).Append(Assign).Append(SshPublicKey);
+        builder.Append(MemberSeparator).Append(nameof(Net0)).Append(Assign).Append(Net0);
         return true;
     }
 }

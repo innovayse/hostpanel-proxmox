@@ -150,8 +150,14 @@ internal sealed class ProxmoxLifecycle
             return ValueResult<VirtualServerInstance, PanelRefusalReason>.Refused(PanelRefusalReason.ImageUnknown);
         }
 
-        // Read before the id is taken: a mistake in the settings must stop a create before anything changes.
-        var placement = _placement.Read();
+        // A product option is the caller's input, so a bad one is refused; a bad setting is the operator's mistake and
+        // throws. Both are judged before the id is taken, so nothing changes first.
+        if (!ProxmoxPlacementSettings.OptionsAreValid(context.ProductOptions))
+        {
+            return ValueResult<VirtualServerInstance, PanelRefusalReason>.Refused(PanelRefusalReason.Other);
+        }
+
+        var placement = _placement.WithOptions(context.ProductOptions).Read();
         var vmid = await _api.NextIdAsync(ct);
         var order = new ProxmoxCloneOrder(
             vmid,

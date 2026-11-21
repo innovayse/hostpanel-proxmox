@@ -16,20 +16,27 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Application;
 
 /// <summary>
 /// Proxmox VE as a Hostpanel virtual server plugin: <see cref="IVirtualServerPlugin"/> and the optional
-/// <see cref="IVirtualServerListPlugin"/>. One instance serves every cluster: each call carries its server, and what
-/// the plugin has to remember about a machine (a suspension, a restart that is due, a rebuild that is running) is kept
-/// in the host's plugin store, never on the machine. A server is a QEMU machine cloned from a template, its
-/// provisioning reference is the machine's numeric id, and its plan comes from the plans the operator wrote in the
-/// plugin's settings.
+/// <see cref="IVirtualServerListPlugin"/>, <see cref="IVirtualServerSnapshotPlugin"/>,
+/// <see cref="IVirtualServerBackupPlugin"/> and <see cref="IVirtualServerFirewallPlugin"/>. One instance serves every
+/// cluster: each call carries its server, and what the plugin has to remember about a machine (a suspension, a restart
+/// that is due, a rebuild that is running, a restore or a backup that runs) is kept in the host's plugin store, never
+/// on the machine. A server is a QEMU machine cloned from a template, its provisioning reference is the machine's
+/// numeric id, and its plan comes from the plans the operator wrote in the plugin's settings.
 /// </summary>
 /// <remarks>
 /// The plugin signs in with an API token: the server's user name holds the token id (<c>user@realm!tokenid</c>) and its
 /// API token holds the secret. The platform answers 401 or 403 for a token it does not accept, which is a refusal as
 /// long as the call has not changed anything yet, and an exception after that, because part of the work is done. Every
-/// other failure, a task that ends badly and a wait that runs out are exceptions too, because the outcome is then
-/// unknown and the host retries. The platform's own sentences are never read, returned or logged.
+/// other failure and a task that ends badly are exceptions too, because the outcome is then unknown and the host
+/// retries. An operation that answers a <see cref="PanelActionResult"/> and whose task is still running when the wait
+/// runs out answers <c>Pending</c> instead: the platform accepted the work, and the host asks again. The platform's own
+/// sentences are never read, returned or logged.
 /// </remarks>
-public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVirtualServerListPlugin
+public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase,
+    IVirtualServerListPlugin,
+    IVirtualServerSnapshotPlugin,
+    IVirtualServerBackupPlugin,
+    IVirtualServerFirewallPlugin
 {
     /// <summary>The plugin id as declared in plugin.json.</summary>
     public const string PluginId = "proxmox";
@@ -131,61 +138,37 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
     /// <inheritdoc/>
     public Task<PanelActionResult> StartServerAsync(PanelAccountContext context, CancellationToken ct)
     {
-        return RunAsync(
-            context.Server,
-            PanelActionResult.Refused,
-            session => session.Power.StartAsync(context.Service, ct),
-            ct);
+        return RunActionAsync(context.Server, session => session.Power.StartAsync(context.Service, ct), ct);
     }
 
     /// <inheritdoc/>
     public Task<PanelActionResult> StopServerAsync(PanelAccountContext context, CancellationToken ct)
     {
-        return RunAsync(
-            context.Server,
-            PanelActionResult.Refused,
-            session => session.Power.StopAsync(context.Service, ct),
-            ct);
+        return RunActionAsync(context.Server, session => session.Power.StopAsync(context.Service, ct), ct);
     }
 
     /// <inheritdoc/>
     public Task<PanelActionResult> RebootServerAsync(PanelAccountContext context, CancellationToken ct)
     {
-        return RunAsync(
-            context.Server,
-            PanelActionResult.Refused,
-            session => session.Power.RebootAsync(context.Service, ct),
-            ct);
+        return RunActionAsync(context.Server, session => session.Power.RebootAsync(context.Service, ct), ct);
     }
 
     /// <inheritdoc/>
     public Task<PanelActionResult> SuspendServerAsync(PanelSuspendContext context, CancellationToken ct)
     {
-        return RunAsync(
-            context.Server,
-            PanelActionResult.Refused,
-            session => session.Power.SuspendAsync(context.Service, ct),
-            ct);
+        return RunActionAsync(context.Server, session => session.Power.SuspendAsync(context.Service, ct), ct);
     }
 
     /// <inheritdoc/>
     public Task<PanelActionResult> UnsuspendServerAsync(PanelAccountContext context, CancellationToken ct)
     {
-        return RunAsync(
-            context.Server,
-            PanelActionResult.Refused,
-            session => session.Power.UnsuspendAsync(context.Service, ct),
-            ct);
+        return RunActionAsync(context.Server, session => session.Power.UnsuspendAsync(context.Service, ct), ct);
     }
 
     /// <inheritdoc/>
     public Task<PanelActionResult> TerminateServerAsync(PanelTerminateContext context, CancellationToken ct)
     {
-        return RunAsync(
-            context.Server,
-            PanelActionResult.Refused,
-            session => session.Lifecycle.TerminateAsync(context, ct),
-            ct);
+        return RunActionAsync(context.Server, session => session.Lifecycle.TerminateAsync(context, ct), ct);
     }
 
     /// <inheritdoc/>
@@ -203,11 +186,7 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
     /// <inheritdoc/>
     public Task<PanelActionResult> ChangePlanAsync(PanelChangePackageContext context, CancellationToken ct)
     {
-        return RunAsync(
-            context.Server,
-            PanelActionResult.Refused,
-            session => session.Lifecycle.ChangePlanAsync(context, ct),
-            ct);
+        return RunActionAsync(context.Server, session => session.Lifecycle.ChangePlanAsync(context, ct), ct);
     }
 
     /// <inheritdoc/>
@@ -227,9 +206,113 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
         PanelAccountContext context,
         CancellationToken ct)
     {
-        // Proxmox VE hands out a console only to a signed in web session, and an API token cannot give the client an
-        // address that opens one, so the feature is not offered and the platform is not called.
+        // The console contract carries one address that opens the console. Proxmox VE hands out a ticket and a port,
+        // and the browser has to open a WebSocket with that ticket, so no address works without a relay in between.
+        // The feature is not offered and the platform is not called.
         return Task.FromResult(ValueResult<VirtualServerConsole, PanelRefusalReason>.NotSupported());
+    }
+
+    /// <inheritdoc/>
+    public Task<ValueResult<IReadOnlyList<VirtualServerRestorePoint>, PanelRefusalReason>> ListSnapshotsAsync(
+        PanelAccountContext context,
+        CancellationToken ct)
+    {
+        return RunAsync(
+            context.Server,
+            ValueResult<IReadOnlyList<VirtualServerRestorePoint>, PanelRefusalReason>.Refused,
+            session => session.Snapshots.ListAsync(context.Service, ct),
+            ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<PanelActionResult> CreateSnapshotAsync(
+        VirtualServerRestorePointCreateContext context,
+        CancellationToken ct)
+    {
+        return RunActionAsync(
+            context.Server,
+            session => session.Snapshots.CreateAsync(context.Service, context.Name, ct),
+            ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<PanelActionResult> RestoreSnapshotAsync(VirtualServerRestorePointContext context, CancellationToken ct)
+    {
+        return RunActionAsync(
+            context.Server,
+            session => session.Snapshots.RestoreAsync(context.Service, context.RestorePointId, ct),
+            ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<PanelActionResult> DeleteSnapshotAsync(VirtualServerRestorePointContext context, CancellationToken ct)
+    {
+        return RunActionAsync(
+            context.Server,
+            session => session.Snapshots.DeleteAsync(context.Service, context.RestorePointId, ct),
+            ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<ValueResult<IReadOnlyList<VirtualServerRestorePoint>, PanelRefusalReason>> ListBackupsAsync(
+        PanelAccountContext context,
+        CancellationToken ct)
+    {
+        return RunAsync(
+            context.Server,
+            ValueResult<IReadOnlyList<VirtualServerRestorePoint>, PanelRefusalReason>.Refused,
+            session => session.Backups.ListAsync(context.Service, ct),
+            ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<PanelActionResult> CreateBackupAsync(
+        VirtualServerRestorePointCreateContext context,
+        CancellationToken ct)
+    {
+        return RunActionAsync(
+            context.Server,
+            session => session.Backups.CreateAsync(context.Service, context.Name, ct),
+            ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<PanelActionResult> RestoreBackupAsync(VirtualServerRestorePointContext context, CancellationToken ct)
+    {
+        return RunActionAsync(
+            context.Server,
+            session => session.Backups.RestoreAsync(context.Service, context.RestorePointId, ct),
+            ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<PanelActionResult> DeleteBackupAsync(VirtualServerRestorePointContext context, CancellationToken ct)
+    {
+        return RunActionAsync(
+            context.Server,
+            session => session.Backups.DeleteAsync(context.Service, context.RestorePointId, ct),
+            ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<ValueResult<IReadOnlyList<VirtualServerFirewallRule>, PanelRefusalReason>> GetFirewallRulesAsync(
+        PanelAccountContext context,
+        CancellationToken ct)
+    {
+        return RunAsync(
+            context.Server,
+            ValueResult<IReadOnlyList<VirtualServerFirewallRule>, PanelRefusalReason>.Refused,
+            session => session.Firewall.GetRulesAsync(context.Service, ct),
+            ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<PanelActionResult> SetFirewallRulesAsync(VirtualServerFirewallContext context, CancellationToken ct)
+    {
+        return RunActionAsync(
+            context.Server,
+            session => session.Firewall.SetRulesAsync(context.Service, context.Rules, ct),
+            ct);
     }
 
     /// <inheritdoc/>
@@ -290,6 +373,37 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
             context.Server,
             PanelAccountListResult.Refused,
             session => session.Reports.ListServersAsync(context.Cursor, ct),
+            ct);
+    }
+
+    /// <summary>
+    /// Runs an operation that answers a <see cref="PanelActionResult"/> on a cluster. The platform accepted the work
+    /// when a task is still running at the end of the wait, so the operation answers <c>Pending</c> instead of
+    /// failing: the host asks again, and the repeat finds the machine locked or in the wanted state.
+    /// </summary>
+    /// <param name="server">The server the host saved.</param>
+    /// <param name="act">The operation itself, given the session of the server.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The operation's answer, <c>Pending</c> when its wait ran out, or the access refusal.</returns>
+    private Task<PanelActionResult> RunActionAsync(
+        PanelServerConnection server,
+        Func<ProxmoxSession, Task<PanelActionResult>> act,
+        CancellationToken ct)
+    {
+        return RunAsync(
+            server,
+            PanelActionResult.Refused,
+            async session =>
+            {
+                try
+                {
+                    return await act(session);
+                }
+                catch (ProxmoxTimeoutException)
+                {
+                    return PanelActionResult.Pending();
+                }
+            },
             ct);
     }
 
@@ -360,7 +474,16 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase, IVi
             GetConfig(ProxmoxConfigKeys.CloneFormat));
         var marks = new ProxmoxMarkStore(_store, server.ServerId);
         var installation = await _installation.IdAsync(ct);
-        return new ProxmoxSession(api, marks, installation, PlansText(), placement, _time, timing, Logger);
+        return new ProxmoxSession(
+            api,
+            marks,
+            installation,
+            PlansText(),
+            placement,
+            GetConfig(ProxmoxConfigKeys.BackupStorage),
+            _time,
+            timing,
+            Logger);
     }
 
     /// <summary>Reads the plans setting.</summary>

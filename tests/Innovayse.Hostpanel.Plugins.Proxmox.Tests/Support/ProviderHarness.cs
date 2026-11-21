@@ -45,6 +45,9 @@ internal sealed class ProviderHarness
     /// <summary>The id of the template the fake cluster starts with.</summary>
     public const int TemplateVmid = 9000;
 
+    /// <summary>The id of the backup storage the harnesses that have one are set up with.</summary>
+    public const string BackupStorage = "backups";
+
     /// <summary>The plans setting every harness starts with: two plans.</summary>
     public const string SamplePlans = "starter, 1, 1024, 20\nbusiness, 2, 4096, 80";
 
@@ -177,5 +180,39 @@ internal sealed class ProviderHarness
     public static VirtualServerRebuildContext Rebuild(int vmid, string imageId = "9000")
     {
         return new VirtualServerRebuildContext(Server(), Service(vmid), imageId, RootPassword);
+    }
+
+    /// <summary>Builds the settings of a harness that has a backup storage.</summary>
+    /// <returns>The settings by key.</returns>
+    public static IReadOnlyDictionary<string, string?> WithBackupStorage()
+    {
+        return new Dictionary<string, string?> { [ProxmoxConfigKeys.BackupStorage] = BackupStorage };
+    }
+
+    /// <summary>Builds the context that creates a snapshot or a backup.</summary>
+    /// <param name="vmid">The id of the machine.</param>
+    /// <param name="name">The name of the snapshot or backup.</param>
+    /// <returns>The context.</returns>
+    public static VirtualServerRestorePointCreateContext RestorePointCreate(int vmid, string name)
+    {
+        return new VirtualServerRestorePointCreateContext(Server(), Service(vmid), name);
+    }
+
+    /// <summary>Builds the context of an operation on one snapshot or backup.</summary>
+    /// <param name="vmid">The id of the machine.</param>
+    /// <param name="id">The id of the snapshot or backup.</param>
+    /// <returns>The context.</returns>
+    public static VirtualServerRestorePointContext RestorePoint(int vmid, string id)
+    {
+        return new VirtualServerRestorePointContext(Server(), Service(vmid), id);
+    }
+
+    /// <summary>Builds the context that sets the firewall rules of a machine.</summary>
+    /// <param name="vmid">The id of the machine.</param>
+    /// <param name="rules">The rules wanted, in order.</param>
+    /// <returns>The context.</returns>
+    public static VirtualServerFirewallContext Firewall(int vmid, params VirtualServerFirewallRule[] rules)
+    {
+        return new VirtualServerFirewallContext(Server(), Service(vmid), rules);
     }
 }

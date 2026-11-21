@@ -116,4 +116,42 @@ public sealed class ProxmoxMarkStoreTests
     {
         return new ProxmoxMarkStore(Backing, ServerId);
     }
+
+    /// <summary>
+    /// A pending task is stored under its own key and read back, and a kind has no effect on another kind.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task Pending_IsRecordedReadAndClearedPerKind()
+    {
+        var marks = Marks();
+        var task = new ProxmoxTask("pve1", "UPID:pve1:1:2:3:vzdump:100:u@pve!t:");
+        var pending = new ProxmoxPendingTask("nightly_1", task);
+
+        await marks.RecordPendingAsync(100, ProxmoxPendingKind.Backup, pending, CancellationToken.None);
+
+        Assert.Equal(pending, await marks.ReadPendingAsync(100, ProxmoxPendingKind.Backup, CancellationToken.None));
+        Assert.Null(await marks.ReadPendingAsync(100, ProxmoxPendingKind.Restore, CancellationToken.None));
+        Assert.Null(await marks.ReadPendingAsync(101, ProxmoxPendingKind.Backup, CancellationToken.None));
+        await marks.ClearPendingAsync(100, ProxmoxPendingKind.Backup, CancellationToken.None);
+        await marks.ClearPendingAsync(100, ProxmoxPendingKind.Backup, CancellationToken.None);
+        Assert.Null(await marks.ReadPendingAsync(100, ProxmoxPendingKind.Backup, CancellationToken.None));
+    }
+
+    /// <summary>Clearing everything of a machine removes its pending tasks too.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task ClearAll_AlsoRemovesThePendingTasks()
+    {
+        var marks = Marks();
+        var pending = new ProxmoxPendingTask("x", new ProxmoxTask("pve1", "UPID:y"));
+        await marks.RecordPendingAsync(100, ProxmoxPendingKind.Restore, pending, CancellationToken.None);
+        await marks.RecordPendingAsync(100, ProxmoxPendingKind.Backup, pending, CancellationToken.None);
+        await marks.RecordPendingAsync(101, ProxmoxPendingKind.Restore, pending, CancellationToken.None);
+
+        await marks.ClearAllAsync(100, CancellationToken.None);
+
+        var left = await Backing.ListKeysAsync(string.Empty, PluginStoreLimits.MaxListLimit, CancellationToken.None);
+        Assert.Equal(new[] { ProxmoxMarkKeys.ForPending(ServerId, 101, ProxmoxPendingKind.Restore) }, left);
+    }
 }

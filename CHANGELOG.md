@@ -6,6 +6,48 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-11-21
+
+### Added
+
+- Snapshots, as the `virtualServerSnapshots` capability and `IVirtualServerSnapshotPlugin`: list, take, delete and
+  return to a snapshot. The id of a snapshot is its name. A take or a delete that is already done is `AlreadyApplied`,
+  a machine locked by other work answers `Pending`, and a name the platform would not accept is refused with
+  `NameInvalid` before any call.
+- Backups, as the `virtualServerBackups` capability and `IVirtualServerBackupPlugin`: list, start, delete and restore, on
+  the storage named in the new optional setting `backup_storage`. Without it the backup operations are refused. The name
+  the host chose is written into the notes of the backup, and a repeat finds the backup it made by the first line of
+  the notes. After a task that ended well the same name never starts a second backup: a listing that does not hold it
+  yet answers `Pending` once more, then `AlreadyApplied`. A backup is never waited
+  for: the call answers `Pending` and the task is kept in the plugin store. Only a volume that the listing of the server
+  holds is deleted or restored, and every entry is checked against the machine by its own `vmid` or volume id, so a
+  backup of another machine is never listed, deleted or restored.
+- Firewall rules, as the `virtualServerFirewall` capability and `IVirtualServerFirewallPlugin`: the whole set of rules is
+  replaced, the firewall of the machine is switched on with open default policies so an empty list means no restriction,
+  and the first network interface is made to carry the firewall. Rules the host's rule cannot describe are left in
+  place and never reported. An address that is not one IP address or network, or a comment over 255 characters or with a
+  control character, is refused with `Other` before any call, and the whole set is checked before any rule is deleted.
+- A restore of a snapshot or a backup keeps the task in the plugin store, so a repeat of a call that was cut short asks
+  the platform where it is and never starts a second restore. The server is shut down first and started again when it
+  ran. The intent to restore is written before the platform is asked, so a lost answer never leads to a second
+  restore: the repeat is `Pending` while the machine is locked, otherwise refused once with `Other`.
+- Product options on a create: `clone_storage`, `clone_pool`, `clone_target_node` and `clone_format` in the options of a
+  product override the setting of the same name. An option that is not an id of its kind is refused with `Other` before
+  anything changes.
+
+### Changed
+
+- The SDK pin moves from 3.7.0 to 3.11.0, and `minHostVersion` is 0.8.0 (it was 0.5.0). The plugin builds the address of
+  a server with the SDK's address helper, so the scheme, the host (an IPv6 literal in brackets), the port and the host
+  name check are no longer kept in the plugin. A saved server whose host name or port the helper refuses still gets no
+  endpoint.
+- An operation that answers a result and whose task is still running when the wait runs out answers `Pending` instead of
+  throwing the timeout: start, stop, restart, suspend, unsuspend, terminate and change plan. The repeat finds the machine
+  in the wanted state or locked. A create, a rebuild and a root password reset keep throwing, because their results have
+  no `Pending`, and a task that ends without success still throws.
+- The console stays not supported and is not declared. The reason is now the shape of the contract: it carries one
+  address, and Proxmox VE needs a ticket and a relay.
+
 ## [1.1.0] - 2026-11-20
 
 ### Added

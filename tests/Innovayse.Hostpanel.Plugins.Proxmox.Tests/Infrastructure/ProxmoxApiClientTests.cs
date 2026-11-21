@@ -219,4 +219,86 @@ public sealed class ProxmoxApiClientTests
 
         Assert.Equal("Proxmox VE GetVersion failed with HTTP 500: unexpected status.", exception.Message);
     }
+
+    /// <summary>
+    /// The live state the platform lists beside the snapshots is not a snapshot, and the time is read.
+    /// </summary>
+    [Fact]
+    public async Task ListSnapshots_SkipsTheLiveState()
+    {
+        var machine = Cluster.AddServer(100, "web-01", 1);
+        machine.Snapshots.Add(new FakeSnapshot("before_upgrade", ProviderHarness.Now));
+
+        var snapshots = await Clients.Over(Cluster).ListSnapshotsAsync("pve1", 100, CancellationToken.None);
+
+        var snapshot = Assert.Single(snapshots);
+        Assert.Equal("before_upgrade", snapshot.Name);
+        Assert.Equal(ProviderHarness.Now, snapshot.CreatedAt);
+    }
+
+    /// <summary>
+    /// A snapshot is made with its name in the body, and a delete and a rollback name it in the address.
+    /// </summary>
+    [Fact]
+    public async Task Snapshot_NameTravelsInTheBodyOrTheAddress()
+    {
+        var machine = Cluster.AddServer(100, "web-01", 1, running: false);
+        var client = Clients.Over(Cluster);
+
+        await client.CreateSnapshotAsync("pve1", 100, "snap_one", CancellationToken.None);
+        await client.RollbackSnapshotAsync("pve1", 100, "snap_one", CancellationToken.None);
+        await client.DeleteSnapshotAsync("pve1", 100, "snap_one", CancellationToken.None);
+
+        Assert.Equal("snap_one", Cluster.Changes.First().Form["snapname"]);
+        Assert.Equal(
+            new[]
+            {
+                "POST nodes/pve1/qemu/100/snapshot",
+                "POST nodes/pve1/qemu/100/snapshot/snap_one/rollback",
+                "DELETE nodes/pve1/qemu/100/snapshot/snap_one",
+            },
+            Cluster.ChangeLines);
+        Assert.Empty(machine.Snapshots);
+    }
+
+    /// <summary>
+    /// The backups of one machine are asked for by content and machine id, and read with their notes.
+    /// </summary>
+    [Fact]
+    public async Task ListBackups_AsksByContentAndMachineAndReadsNotes()
+    {
+        Cluster.AddServer(100, "web-01", 1);
+        Cluster.AddBackup(100, "backups", "nightly_1");
+
+        var backups = await Clients.Over(Cluster).ListBackupsAsync("pve1", "backups", 100, CancellationToken.None);
+
+        var request = Assert.Single(Cluster.Requests);
+        Assert.Equal("nodes/pve1/storage/backups/content", request.Path);
+        Assert.Equal("backup", request.Query["content"]);
+        Assert.Equal("100", request.Query["vmid"]);
+        var backup = Assert.Single(backups);
+        Assert.Equal("nightly_1", backup.Notes);
+        Assert.Equal(1073741824L, backup.SizeBytes);
+        Assert.Equal(new DateTimeOffset(2026, 11, 12, 9, 0, 0, TimeSpan.Zero), backup.CreatedAt);
+    }
+
+    /// <summary>
+    /// A backup volume id holds a colon and slashes, so it is escaped as one segment of the address; a storage that
+    /// answers no task for the delete gives none.
+    /// </summary>
+    [Fact]
+    public async Task DeleteBackup_VolumeIsOneSegmentAndNoTaskIsNull()
+    {
+        Cluster.AddServer(100, "web-01", 1);
+        var backup = Cluster.AddBackup(100, "backups", "nightly_1");
+
+        var client = Clients.Over(Cluster);
+
+        var task = await client.DeleteBackupAsync("pve1", "backups", backup.Volid, CancellationToken.None);
+
+        Assert.Null(task);
+        var request = Assert.Single(Cluster.Requests);
+        Assert.Contains("%2F", request.Address, StringComparison.Ordinal);
+        Assert.Empty(Cluster.Backups);
+    }
 }

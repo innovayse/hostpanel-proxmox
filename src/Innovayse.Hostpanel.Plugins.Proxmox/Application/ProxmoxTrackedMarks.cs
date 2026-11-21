@@ -68,6 +68,46 @@ internal sealed class ProxmoxTrackedMarks : IProxmoxMarks
     }
 
     /// <inheritdoc/>
+    public Task<string?> ReadRestoreIntentAsync(int vmid, CancellationToken ct)
+    {
+        return _marks.ReadRestoreIntentAsync(vmid, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task RecordRestoreIntentAsync(int vmid, string name, CancellationToken ct)
+    {
+        _changes.RecordChange();
+        return _marks.RecordRestoreIntentAsync(vmid, name, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task ClearRestoreIntentAsync(int vmid, CancellationToken ct)
+    {
+        _changes.RecordChange();
+        return _marks.ClearRestoreIntentAsync(vmid, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task<ProxmoxPendingTask?> ReadPendingAsync(int vmid, ProxmoxPendingKind kind, CancellationToken ct)
+    {
+        return _marks.ReadPendingAsync(vmid, kind, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task RecordPendingAsync(int vmid, ProxmoxPendingKind kind, ProxmoxPendingTask pending, CancellationToken ct)
+    {
+        _changes.RecordChange();
+        return _marks.RecordPendingAsync(vmid, kind, pending, ct);
+    }
+
+    /// <inheritdoc/>
+    public Task ClearPendingAsync(int vmid, ProxmoxPendingKind kind, CancellationToken ct)
+    {
+        _changes.RecordChange();
+        return _marks.ClearPendingAsync(vmid, kind, ct);
+    }
+
+    /// <inheritdoc/>
     public Task ClearAllAsync(int vmid, CancellationToken ct)
     {
         _changes.RecordChange();
