@@ -26,7 +26,7 @@ public sealed class ProxmoxConfigChangeTests
 
         Assert.Equal(
             "ProxmoxConfigChange { Cores = 2, MemoryMiB = 2048, Tags = , CloudInitUser = root, "
-            + "CloudInitPassword = ***, SshPublicKey =  }",
+            + "CloudInitPassword = ***, SshPublicKey = , Net0 =  }",
             text);
     }
 }

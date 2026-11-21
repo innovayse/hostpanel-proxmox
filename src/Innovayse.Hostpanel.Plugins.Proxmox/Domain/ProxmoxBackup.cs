@@ -19,9 +19,6 @@ internal sealed record ProxmoxBackup(string Volid, int? Vmid, string? Notes, Dat
     /// <summary>The start of the file name of a backup of a QEMU machine, up to the id of the machine.</summary>
     private const string VolumePrefix = "vzdump-qemu-";
 
-    /// <summary>The character that ends the id of the machine in the file name of a backup.</summary>
-    private const char VolumeSeparator = '-';
-
     /// <summary>Reads the id of the machine a backup was taken of from the id of its volume.</summary>
     /// <param name="volid">The id of the backup volume.</param>
     /// <returns>The id of the machine, or <see langword="null"/> when the volume id does not hold one.</returns>
@@ -34,9 +31,10 @@ internal sealed record ProxmoxBackup(string Volid, int? Vmid, string? Notes, Dat
         }
 
         var from = start + VolumePrefix.Length;
-        var end = volid.IndexOf(VolumeSeparator, from);
-        var digits = end < 0 ? volid[from..] : volid[from..end];
-        return ProxmoxVmIds.TryParse(digits, out var vmid) ? vmid : null;
+        var rest = volid.AsSpan(from);
+        var length = rest.IndexOfAnyExceptInRange('0', '9');
+        var digits = length < 0 ? rest : rest[..length];
+        return ProxmoxVmIds.TryParse(digits.ToString(), out var vmid) ? vmid : null;
     }
 
     /// <summary>Tells whether the backup was taken of a machine, by its own word and not by a listing filter.</summary>
