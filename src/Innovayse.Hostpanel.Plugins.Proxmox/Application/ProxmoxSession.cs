@@ -21,6 +21,9 @@ internal sealed class ProxmoxSession
     /// <param name="installation">The identity of this installation.</param>
     /// <param name="plansText">The text of the plans setting, or <see langword="null"/> when none is saved.</param>
     /// <param name="placement">The placement settings of a clone, as the operator saved them.</param>
+    /// <param name="backupStorageText">
+    /// The text of the backup storage setting, or <see langword="null"/> when none is saved.
+    /// </param>
     /// <param name="time">The clock and the timer of every wait.</param>
     /// <param name="timing">How often to read and how long to wait for a task or a lock.</param>
     /// <param name="logger">Structured logger.</param>
@@ -30,6 +33,7 @@ internal sealed class ProxmoxSession
         string installation,
         string? plansText,
         ProxmoxPlacementSettings placement,
+        string? backupStorageText,
         TimeProvider time,
         ProxmoxTiming timing,
         ILogger logger)
@@ -51,6 +55,10 @@ internal sealed class ProxmoxSession
             plansText,
             placement,
             logger);
+        var restorer = new ProxmoxRestorer(_changes, marks, waiter, Power);
+        Snapshots = new ProxmoxSnapshots(_changes, waiter, inventory, restorer, logger);
+        Backups = new ProxmoxBackups(_changes, waiter, inventory, marks, restorer, backupStorageText, logger);
+        Firewall = new ProxmoxFirewall(_changes, inventory, logger);
         Reports = new ProxmoxReports(_changes, inventory, marks, installation, plansText, time, logger);
     }
 
@@ -65,6 +73,15 @@ internal sealed class ProxmoxSession
 
     /// <summary>Gets the operations that make, change and remove a server.</summary>
     public ProxmoxLifecycle Lifecycle { get; }
+
+    /// <summary>Gets the snapshot operations.</summary>
+    public ProxmoxSnapshots Snapshots { get; }
+
+    /// <summary>Gets the backup operations.</summary>
+    public ProxmoxBackups Backups { get; }
+
+    /// <summary>Gets the firewall operations.</summary>
+    public ProxmoxFirewall Firewall { get; }
 
     /// <summary>Gets the read only operations.</summary>
     public ProxmoxReports Reports { get; }

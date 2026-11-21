@@ -150,4 +150,142 @@ internal static class ProxmoxFields
 
     /// <summary>The value a JSON <c>false</c> is flattened to.</summary>
     public const string False = "false";
+
+    /// <summary>
+    /// The name under which a snapshot listing shows the live state of the machine; it is not a snapshot. A listing
+    /// entry holds its name in <see cref="Name"/>.
+    /// </summary>
+    public const string CurrentSnapshot = "current";
+
+    /// <summary>The member of a snapshot entry that holds when it was made, in seconds since the Unix epoch.</summary>
+    public const string SnapTime = "snaptime";
+
+    /// <summary>The parameter of a snapshot that holds its name.</summary>
+    public const string SnapName = "snapname";
+
+    /// <summary>
+    /// The parameter of a backup that holds the mode; the value <see cref="ModeSnapshot"/> keeps the machine running.
+    /// </summary>
+    public const string Mode = "mode";
+
+    /// <summary>The mode of a backup that is taken from a snapshot of the running machine.</summary>
+    public const string ModeSnapshot = "snapshot";
+
+    /// <summary>The parameter of a backup that holds the compression.</summary>
+    public const string Compress = "compress";
+
+    /// <summary>The compression of a backup: Zstandard.</summary>
+    public const string CompressZstd = "zstd";
+
+    /// <summary>
+    /// The parameter of a backup that holds the template of its notes, which is where the plugin writes the name.
+    /// </summary>
+    public const string NotesTemplate = "notes-template";
+
+    /// <summary>The parameter of a storage listing that filters by the kind of content.</summary>
+    public const string Content = "content";
+
+    /// <summary>The kind of content a backup is.</summary>
+    public const string ContentBackup = "backup";
+
+    /// <summary>The member of a storage entry that holds the id of the volume.</summary>
+    public const string Volid = "volid";
+
+    /// <summary>The member of a storage entry that holds when it was made, in seconds since the Unix epoch.</summary>
+    public const string CreationTime = "ctime";
+
+    /// <summary>The member of a storage entry that holds its size, in bytes.</summary>
+    public const string VolumeSize = "size";
+
+    /// <summary>The member of a storage entry that holds its notes.</summary>
+    public const string Notes = "notes";
+
+    /// <summary>The parameter of a restore that holds the volume to restore from.</summary>
+    public const string Archive = "archive";
+
+    /// <summary>The parameter of a restore that lets it overwrite the machine that has the id.</summary>
+    public const string Force = "force";
+
+    /// <summary>The member of a firewall option and of a rule that says whether it is on.</summary>
+    public const string Enable = "enable";
+
+    /// <summary>
+    /// The parameter of the firewall options that holds the policy for inbound traffic no rule matches.
+    /// </summary>
+    public const string PolicyIn = "policy_in";
+
+    /// <summary>
+    /// The parameter of the firewall options that holds the policy for outbound traffic no rule matches.
+    /// </summary>
+    public const string PolicyOut = "policy_out";
+
+    /// <summary>The policy that lets the traffic pass.</summary>
+    public const string PolicyAccept = "ACCEPT";
+
+    /// <summary>The policy that drops the traffic without an answer.</summary>
+    public const string PolicyDrop = "DROP";
+
+    /// <summary>The policy that drops the traffic and tells the sender.</summary>
+    public const string PolicyReject = "REJECT";
+
+    /// <summary>The member of a firewall rule that holds its position in the list.</summary>
+    public const string Position = "pos";
+
+    /// <summary>
+    /// The direction of a rule for traffic that arrives at the machine; a rule holds its direction in
+    /// <see cref="Type"/>.
+    /// </summary>
+    public const string RuleIn = "in";
+
+    /// <summary>The direction of a rule for traffic that leaves the machine.</summary>
+    public const string RuleOut = "out";
+
+    /// <summary>The member and parameter of a firewall rule that holds what it does with the traffic.</summary>
+    public const string RuleAction = "action";
+
+    /// <summary>The member and parameter of a firewall rule that holds the protocol.</summary>
+    public const string RuleProtocol = "proto";
+
+    /// <summary>The protocol TCP.</summary>
+    public const string ProtocolTcp = "tcp";
+
+    /// <summary>The protocol UDP.</summary>
+    public const string ProtocolUdp = "udp";
+
+    /// <summary>The protocol ICMP.</summary>
+    public const string ProtocolIcmp = "icmp";
+
+    /// <summary>
+    /// The member and parameter of a firewall rule that holds the destination port or a range of ports.
+    /// </summary>
+    public const string DestinationPort = "dport";
+
+    /// <summary>The member and parameter of a firewall rule that holds the source address.</summary>
+    public const string Source = "source";
+
+    /// <summary>The member and parameter of a firewall rule that holds the destination address.</summary>
+    public const string Destination = "dest";
+
+    /// <summary>The member and parameter of a firewall rule that holds its comment.</summary>
+    public const string Comment = "comment";
+
+    /// <summary>The member of a firewall rule that holds its log level.</summary>
+    public const string RuleLog = "log";
+
+    /// <summary>The log level of a rule that logs nothing.</summary>
+    public const string LogNone = "nolog";
+
+    /// <summary>The separator between the first and the last port of a range.</summary>
+    public const char PortRangeSeparator = ':';
+
+    /// <summary>
+    /// The member of a configuration, and the parameter of a change, that holds the first network interface.
+    /// </summary>
+    public const string Net0 = "net0";
+
+    /// <summary>
+    /// The members of a firewall rule that make it match on more than the host's rule can say; a rule with one is not
+    /// managed.
+    /// </summary>
+    public static readonly string[] RuleExtraMatches = ["sport", "macro", "iface", "icmp-type"];
 }

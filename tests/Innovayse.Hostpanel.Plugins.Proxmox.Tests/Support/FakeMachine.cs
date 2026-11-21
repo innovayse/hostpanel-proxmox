@@ -59,4 +59,36 @@ internal sealed class FakeMachine
 
     /// <summary>Gets or sets the public key text last set, as the platform received it.</summary>
     public string? SshKeys { get; set; }
+
+    /// <summary>
+    /// Gets or sets the configuration text of the first network interface, or <see langword="null"/> for none.
+    /// </summary>
+    public string? Net0 { get; set; } = "virtio=BC:24:11:00:00:01,bridge=vmbr0";
+
+    /// <summary>Gets the snapshots of the machine, in the order they were taken.</summary>
+    public List<FakeSnapshot> Snapshots { get; } = [];
+
+    /// <summary>
+    /// Gets or sets the snapshot the machine was last rolled back to, or <see langword="null"/> for none.
+    /// </summary>
+    public string? RolledBackTo { get; set; }
+
+    /// <summary>
+    /// Gets or sets the backup volume the machine was last restored from, or <see langword="null"/> for none.
+    /// </summary>
+    public string? RestoredFrom { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the firewall of the machine is on.</summary>
+    public bool FirewallEnabled { get; set; }
+
+    /// <summary>Gets or sets the policy for inbound traffic no rule matches; the platform's default is DROP.</summary>
+    public string PolicyIn { get; set; } = "DROP";
+
+    /// <summary>
+    /// Gets or sets the policy for outbound traffic no rule matches; the platform's default is ACCEPT.
+    /// </summary>
+    public string PolicyOut { get; set; } = "ACCEPT";
+
+    /// <summary>Gets the firewall rules of the machine, in the order they apply, each as its members by name.</summary>
+    public List<Dictionary<string, string>> FirewallRules { get; } = [];
 }

@@ -14,10 +14,14 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 /// <param name="BootDisk">
 /// The boot disk, or <see langword="null"/> when the configuration names none the plugin can read.
 /// </param>
+/// <param name="Net0">
+/// The configuration text of the first network interface, or <see langword="null"/> when the machine has none.
+/// </param>
 internal sealed record ProxmoxVmConfig(
     string? Description,
     bool IsLocked,
     string? Tags,
     int? Cores,
     int? MemoryMiB,
-    ProxmoxDisk? BootDisk);
+    ProxmoxDisk? BootDisk,
+    string? Net0);

@@ -43,4 +43,43 @@ internal static class ProxmoxOperations
 
     /// <summary>Reads a task's status.</summary>
     public const string GetTask = "GetTask";
+
+    /// <summary>Lists the snapshots of a machine.</summary>
+    public const string ListSnapshots = "ListSnapshots";
+
+    /// <summary>Takes a snapshot of a machine.</summary>
+    public const string CreateSnapshot = "CreateSnapshot";
+
+    /// <summary>Deletes a snapshot.</summary>
+    public const string DeleteSnapshot = "DeleteSnapshot";
+
+    /// <summary>Rolls a machine back to a snapshot.</summary>
+    public const string RollbackSnapshot = "RollbackSnapshot";
+
+    /// <summary>Lists the backups of a machine on a storage.</summary>
+    public const string ListBackups = "ListBackups";
+
+    /// <summary>Starts a backup of a machine.</summary>
+    public const string StartBackup = "StartBackup";
+
+    /// <summary>Deletes a backup.</summary>
+    public const string DeleteBackup = "DeleteBackup";
+
+    /// <summary>Restores a machine from a backup.</summary>
+    public const string RestoreBackup = "RestoreBackup";
+
+    /// <summary>Reads the firewall options of a machine.</summary>
+    public const string GetFirewallOptions = "GetFirewallOptions";
+
+    /// <summary>Switches the firewall of a machine on with open default policies.</summary>
+    public const string OpenFirewall = "OpenFirewall";
+
+    /// <summary>Lists the firewall rules of a machine.</summary>
+    public const string ListFirewallRules = "ListFirewallRules";
+
+    /// <summary>Adds a firewall rule to a machine.</summary>
+    public const string AddFirewallRule = "AddFirewallRule";
+
+    /// <summary>Deletes a firewall rule of a machine.</summary>
+    public const string DeleteFirewallRule = "DeleteFirewallRule";
 }

@@ -5,14 +5,22 @@
 
 A virtual server plugin for [Hostpanel](https://github.com/innovayse/hostpanel) that runs QEMU servers on a Proxmox VE
 cluster. It is owned and published by Innovayse. It is an external plugin: a separate .NET class library that
-references only the published `Hostpanel.Sdk` package and implements `IVirtualServerPlugin` and
-`IVirtualServerListPlugin`.
+references only the published `Hostpanel.Sdk` package and implements `IVirtualServerPlugin`,
+`IVirtualServerListPlugin`, `IVirtualServerSnapshotPlugin`, `IVirtualServerBackupPlugin` and
+`IVirtualServerFirewallPlugin`.
 
-- Plugin id: `proxmox`, type `Provisioning`, capabilities `virtualServer` and `virtualServerList`, server module
-  `proxmox`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.7.0** from nuget.org, pinned in `Directory.Packages.props`.
+- Plugin id: `proxmox`, type `Provisioning`, capabilities `virtualServer`, `virtualServerList`,
+  `virtualServerSnapshots`, `virtualServerBackups` and `virtualServerFirewall`, server module `proxmox`, manifest
+  version 2. It needs Hostpanel 0.8.0 or later.
+- SDK: `Hostpanel.Sdk` **3.11.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
+
+> **Security warning: applying a firewall rule set opens the machine.** Every time the host applies a set of firewall
+> rules, the plugin sets `policy_in` and `policy_out` of that machine to `ACCEPT`, switches its firewall on, and makes
+> its first network interface carry the firewall. Anything that no rule denies is allowed in both directions, so an
+> empty set means no restriction at all. A host that wants a closed default must end its list with a rule that denies
+> every protocol and address. The plugin also resets a policy an operator changed by hand to `ACCEPT` on the next apply.
 
 ## What it does
 
@@ -51,6 +59,47 @@ The image of a server is a template, the plan comes from the plugin's own settin
 - **Root password** (`cipassword` on the cloud-init drive, restart): applied for the user `root`. The requested
   password is applied, so no generated password is returned. A running server is restarted with the same
   restart mark as a plan change.
+- **Snapshots** (`snapshot`, `snapshot/{name}`, `snapshot/{name}/rollback`): list, take, delete and return to a snapshot.
+  The id of a snapshot is its name, and the live state the platform lists beside the snapshots is left out. A take or a
+  delete of a name that is already in the wanted state is `AlreadyApplied`. A machine that another job holds a lock on
+  (a backup, a clone, another snapshot) answers `Pending` and the host asks again. A name the platform would not accept
+  is `Refused` with `NameInvalid` before any call. A suspended server is not snapshotted or returned to a snapshot.
+- **Restore** of a snapshot or a backup replaces the disks, so the machine is shut down first (with the restart mark of a
+  plan change) and started again when it ran. The task of the restore is kept in the plugin store from the moment the
+  platform accepted it, and the intent to restore is written before the platform is asked, so an answer that is lost
+  never leads to a second restore: the repeat finds the intent without a task, answers `Pending` while the machine is
+  locked and otherwise `Refused` with `Other` once, and a new request after that restores. A repeat of a call that was
+  cut short asks the platform where the task is: it answers
+  `Pending` while the task runs, never starts a second restore on top of it, and finishes the work when the task has
+  ended. A restore of another snapshot or backup while one runs is `Refused` with `Other`. A repeat of a restore that has
+  ended sets the same state again and answers `Succeeded`, as the contract says.
+- **Backups** (`vzdump`, `storage/{storage}/content`): list, start, delete and restore, on the storage named in the
+  `backup_storage` setting. Without it every backup operation is `Refused` with `Other` and the platform is not called.
+  The backup is made in snapshot mode with zstd compression, so the machine keeps running, and the name the host chose is
+  written into its notes, and the first line of the notes is compared with the name: that is how a repeat finds the
+  backup it made (`AlreadyApplied`). After a task that ended well the same name never starts another backup: the first
+  repeat that does not find it in the listing answers `Pending` once more, and every repeat after answers
+  `AlreadyApplied`. Every entry of the listing is checked against the machine by its own `vmid` (or the volume id
+  prefix `vzdump-qemu-<vmid>-`), so a backup of another machine is never listed, deleted or restored. A backup can run for hours, so
+  the plugin never waits for it: it answers `Pending` at once, keeps the task in the plugin store, and a repeat asks the
+  task. A backup whose task failed is `Refused` with `Other`. The id of a backup is its volume id; only a volume that the
+  listing of this server holds is deleted or restored. A name with a line break, padding, or a `{{variable}}` is refused
+  with `NameInvalid`, because it would not come back from the notes as it went in.
+- **Firewall** (`firewall/options`, `firewall/rules`): the host sends the whole set of rules and the machine ends with
+  exactly that set. The plugin switches the firewall of the machine on with the default policies for inbound and outbound
+  traffic set to `ACCEPT`, so the list is the whole behaviour and an empty list means no restriction. A host that wants a
+  closed default ends its list with a rule that denies every protocol and address. The first network interface is made to
+  carry `firewall=1`, because the firewall filters only an interface that does. The operator has to switch on the
+  firewall of the datacenter, which the plugin cannot read or set with the privileges it asks for. Only rules the host's
+  rule can describe are managed: a security group reference, a disabled rule, a rule with a log level, a macro, a source
+  port, an interface or an ICMP type, a list of ports and a reject are left where they are and never reported. A rule of
+  the host is written as `in` or `out`, `ACCEPT` or `DROP`, the protocol (none for any), `dport` as one port or
+  `first:last`, the address as `source` for inbound and `dest` for outbound, and the note as `comment`. The rules are
+  deleted from the highest position down and then added in order. The change is not atomic, but every step is safe to
+  repeat and a repeat works out what is left from what the platform holds. A suspended server is `Refused`. The whole
+  set is checked before the platform is called, so a bad rule never leaves the machine with its old rules deleted: an
+  address that is not one IP address or one network (a `+ipset` reference, an alias name, a range or a list), and a
+  comment longer than 255 characters or with a control character, are `Refused` with `Other` and nothing is changed.
 - **Console**: not supported. See the limits.
 - **Usage** (`status/current`): state, processor load, memory in use and limit, disk size. Traffic is not reported.
 - **Images** (`cluster/resources?type=vm`): the templates. The image id is the template's VMID.
@@ -61,16 +110,20 @@ The image of a server is a template, the plan comes from the plugin's own settin
   saved without SSL, without a token or with a bad token id is `NotConfigured`; every other operation has no such
   reason, so for that server they answer `Refused` with `AccessDenied` and send nothing.
 
-Every wait for a task or a lock is bounded (2 second pauses, 120 seconds unless `task_timeout_seconds` says otherwise): when the time is up the call throws and the
-host retries. A create carries on from the machine it finds. A rebuild carries on an unfinished new machine, but a
+Every wait for a task or a lock is bounded (2 second pauses, 120 seconds unless `task_timeout_seconds` says otherwise).
+When the time is up, an operation that answers a result with `Pending` (start, stop, restart, suspend, unsuspend,
+terminate, change plan, and the snapshot, backup and firewall operations) answers `Pending`: the platform accepted the
+work and the host asks again, and the repeat finds the machine in the wanted state or locked. A create, a rebuild and a
+root password reset have no `Pending` and throw, and the host retries. A task that ends without success throws for
+every operation. A create carries on from the machine it finds. A rebuild carries on an unfinished new machine, but a
 rebuild whose delete had begun ends as a rebuild-incomplete exception that is logged with the machine id and the
 service id.
 
 A refusal is only a clear final answer: a rejected token (HTTP 401 or 403) before the call changed anything, a plan, an
 image, a name or a password the plugin can judge itself, or a state it read from structured data. A token that is
 rejected after the call made its first change is an exception, not a refusal, because part of the work is done. Any
-other status, an answer that is not the API, a task that ends badly, a cluster that gives no answer and a timeout throw,
-so the host retries. The platform's sentences are never read, returned or logged, so a refusal is never worked out from
+other status, an answer that is not the API, a task that ends badly, a cluster that gives no answer and, for the operations
+that have no `Pending`, a timeout throw, so the host retries. The platform's sentences are never read, returned or logged, so a refusal is never worked out from
 text that echoes what the caller sent. The token secret, root passwords and addresses never appear in a log line, an
 exception or a result: a cluster that gives no answer is reported as an unreachable-cluster exception that names the
 call only, and the transport's own text, which can hold the address, is dropped. That holds when the connection breaks
@@ -90,6 +143,15 @@ The host server record supplies the full API token id in its **user name** (`use
 Create the token in Datacenter, Permissions, API Tokens. A token with privilege separation needs, on `/` or on the
 pools and nodes in use: `VM.Audit`, `VM.Clone`, `VM.Allocate`, `VM.Config.CPU`, `VM.Config.Memory`, `VM.Config.Disk`,
 `VM.Config.Options`, `VM.Config.Cloudinit`, `VM.PowerMgmt`, `Datastore.AllocateSpace` and `Sys.Audit`.
+
+The new operations need more, and a token without the privilege gets a 403 from the platform, which the plugin answers
+as a refusal while nothing has changed yet:
+
+- Snapshots: `VM.Snapshot` and `VM.Snapshot.Rollback` on the machine.
+- Backups: `VM.Backup` on the machine, `Datastore.AllocateSpace` and `Datastore.Audit` on the backup storage, and
+  `VM.Allocate` to restore a backup.
+- Firewall: `VM.Config.Network` on the machine to change the interface, the firewall options and the rules, and
+  `VM.Audit` to read them.
 
 ## Preparing a template
 
@@ -113,10 +175,19 @@ it is the image name the admin sees.
   storage. A server made on the target node is found and driven there afterwards. The format is `raw`, `qcow2` or `vmdk`
   and the platform honours it only on a file storage. A value that is not an id of its kind throws a setting exception
   before a create or a rebuild changes anything.
+- `backup_storage` (text, optional): the storage id the backups are made on and read from. It must allow backups and be
+  available on the nodes of the servers. Without it the backup operations are refused. A value that is not a storage id
+  throws a setting exception.
 
-The plans and the placement are plugin settings, so they are the same for every cluster and every product served by
-this installation of the plugin. Per cluster or per product settings need a place on the server record or on the
-product, which the SDK does not offer yet; plans move there when it does.
+A product can override the placement with options of the same name: `clone_storage`, `clone_pool`,
+`clone_target_node` and `clone_format` in the options of the product replace the setting of that name on a create. An
+option that is blank, and a key the plugin does not know, change nothing. An option that is not an id of its kind is
+refused with `Other` before an id is taken or anything is cloned, because it is the caller's input and not the
+operator's setting. The plans stay a catalogue of the plugin.
+
+The plans, the backup storage and the placement settings are plugin settings, so they are the same for every cluster
+served by this installation of the plugin. Per cluster settings need a place on the server record, which the SDK does
+not offer yet.
 
 ## Limits
 
@@ -136,6 +207,17 @@ product, which the SDK does not offer yet; plans move there when it does.
 - **No address in the create answer.** The IP address is not known until the guest has started, so `IpAddress` is
   empty.
 - **Names** are one host name label: letters, digits and hyphens, at most 63 characters.
+- **Snapshot names** start with a letter and hold letters, digits and underscores, 2 to 40 characters. This is the narrow
+  reading of the platform's rule, so a name the plugin accepts is one the platform accepts; a name with a hyphen is
+  refused with `NameInvalid`.
+- **Snapshots of a machine on a storage that cannot snapshot** (plain LVM, for example) fail on the platform and throw
+  after the plugin has asked: the plugin does not read the storage types.
+- **Sizes.** The size of a snapshot is not reported, and the size of a backup is the size of its volume.
+- **The firewall of the datacenter is the operator's.** The plugin makes the machine's own firewall and interface ready,
+  and nothing filters until the firewall of the datacenter is on.
+- **Only the first network interface** is made to carry the firewall.
+- **A restore from a backup** replaces the machine under its id. The description and the tags are part of the backup, so
+  a machine that was backed up by this plugin is found again after the restore.
 - **Machines of 1.0.x** carry the old tags (`hostpanel`, `hostpanel-suspended`, `hostpanel-restart`) and the old
   description, which are not read: they are not recognised as servers of this installation.
 
@@ -148,13 +230,13 @@ strictly. Report a difference as an issue:
 
 - `GET cluster/resources?type=vm` lists `vmid`, `node`, `name`, `status`, `template`, `maxcpu`, `maxmem`, `maxdisk` and
   `tags` for every QEMU machine. If `tags` is missing from this list, the listing finds no server of the installation.
-- `GET .../config` answers `description`, `tags`, `cores`, `memory`, `boot` (as `order=...`), the disk entries with
+- `GET` of the config of a machine answers `description`, `tags`, `cores`, `memory`, `boot` (as `order=` followed by the devices), the disk entries with
   `size=`, and `lock` while a clone or another job runs. The size is read as a whole number with a K, M, G or T unit.
 - The clone accepts `newid`, `name`, `description` and `full=1`, and answers a task id (UPID) in `data`. The description
   is read back unchanged; only its first line is compared, so an operator's note below it is harmless.
-- `PUT .../config` and `PUT .../resize` are synchronous and answer `data: null`. If a version answers a task id for the
+- `PUT` of the config and `PUT` of the resize of a machine are synchronous and answer `data: null`. If a version answers a task id for the
   resize, it is not waited for.
-- `PUT .../config` takes `cipassword` and `ciuser=root`, and the guest applies them at the next start. The cloud-init
+- `PUT` of the config of a machine takes `cipassword` and `ciuser=root`, and the guest applies them at the next start. The cloud-init
   user `root` may be disabled by the guest image.
 - `sshkeys` must be URL encoded before the form encoding; the plugin does that.
 - A task status answers `status` `running` or `stopped` with `exitstatus` `OK`. A status that starts with `WARNINGS`
@@ -166,8 +248,25 @@ strictly. Report a difference as an issue:
   or locked machine.
 - A rejected token answers 401 or 403; every other failure answers a different status.
 - Tags are accepted separated by semicolons and written back as one text.
-- The console is not offered: Proxmox VE hands out a console only to a signed in web session, and an API token cannot
-  give the client an address that opens one, so the host should stop offering the feature for this plugin.
+- The console is not offered: the console contract carries one address that opens the console, and Proxmox VE hands
+  out a ticket and a port that the browser has to use for a WebSocket, which needs a relay in between. The capability is
+  not declared and the operation answers that it is not supported. It is offered when the SDK has a contract for a
+  relay.
+- A snapshot name is a configuration id. The plugin accepts letters, digits and underscores only, which is the narrow
+  reading; if the platform also accepts hyphens, the plugin refuses more than it has to.
+- `POST nodes/{node}/qemu/{vmid}/snapshot` takes `snapname` and answers a task id, the delete of
+  `snapshot/{name}` and `POST snapshot/{name}/rollback` below the machine answer a task id, and the listing at
+  `snapshot` gives `name`, `snaptime` and one entry named `current` that is not a snapshot. These points are read from the API viewer of the
+  platform and are not confirmed on a cluster.
+- `POST nodes/{node}/vzdump` takes `vmid`, `storage`, `mode`, `compress` and `notes-template`, answers a task id, and
+  the notes come back in the first line of the notes of the volume in `GET nodes/{node}/storage/{storage}/content` with
+  `content=backup` and `vmid`. `DELETE` of a volume answers a task id or nothing, and the volume id is sent as one
+  escaped path segment. A restore is `POST nodes/{node}/qemu` with `vmid`, `archive` and `force=1`.
+- The firewall options answer `enable`, `policy_in` and `policy_out`, and a rule lists `pos`, `type`, `action`, `proto`,
+  `dport`, `source`, `dest`, `comment` and `enable`. The platform's own limits on the number of rules and on the length of
+  a comment are not read by the plugin, so a rule over a limit fails on the platform and throws. The API viewer
+  documents no maximum for the comment of a rule, so the plugin holds it to 255 characters and one line, which is a
+  conservative limit of its own and not the platform's.
 - The contract does not say whether a create starts the server. This plugin starts it, because a created server that is
   off is of no use to the client. If the host starts it too, that start answers `AlreadyApplied`.
 - Proxmox VE's default certificate is self signed. Whether to trust it is the operator's decision, made per server: turn

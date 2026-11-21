@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Http;
+using Hostpanel.Sdk.Plugins.VirtualServers;
 using Innovayse.Hostpanel.Plugins.Proxmox.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 using Innovayse.Hostpanel.Plugins.Proxmox.Domain.Enums;
@@ -25,6 +26,11 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
 {
     /// <summary>The media type the plugin asks the platform to answer in.</summary>
     private const string JsonMediaType = "application/json";
+
+    /// <summary>
+    /// The latest moment in seconds since the Unix epoch that a date can hold, the end of the year 9999.
+    /// </summary>
+    private const long MaxEpochSeconds = 253402300799;
 
     /// <summary>
     /// The most bytes of an answer the plugin reads. The biggest answer is the resource list of a large cluster, which
@@ -95,7 +101,8 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
             wire.Text(ProxmoxFields.Tags),
             wire.Integer(ProxmoxFields.Cores),
             wire.Integer(ProxmoxFields.Memory),
-            ProxmoxBootDisk.Find(wire.Fields));
+            ProxmoxBootDisk.Find(wire.Fields),
+            wire.Text(ProxmoxFields.Net0));
     }
 
     /// <inheritdoc/>
@@ -180,6 +187,11 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
             arguments.Add(Pair(ProxmoxFields.SshKeys, Uri.EscapeDataString(change.SshPublicKey)));
         }
 
+        if (change.Net0 is not null)
+        {
+            arguments.Add(Pair(ProxmoxFields.Net0, change.Net0));
+        }
+
         await SendAsync(
             new ProxmoxCall(HttpMethod.Put, ProxmoxOperations.ChangeConfig, ProxmoxPaths.Config(node, vmid), arguments),
             ct);
@@ -246,6 +258,193 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
             new ProxmoxCall(HttpMethod.Delete, ProxmoxOperations.Delete, ProxmoxPaths.Machine(node, vmid), arguments),
             ct);
         return TaskOf(node, reply, ProxmoxOperations.Delete);
+    }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<ProxmoxSnapshot>> ListSnapshotsAsync(string node, int vmid, CancellationToken ct)
+    {
+        var reply = await SendAsync(Get(ProxmoxOperations.ListSnapshots, ProxmoxPaths.Snapshots(node, vmid)), ct);
+        return reply.Items
+            .Where(item => !string.Equals(
+                item.Text(ProxmoxFields.Name),
+                ProxmoxFields.CurrentSnapshot,
+                StringComparison.Ordinal))
+            .Select(item => ToSnapshot(item, reply.Status))
+            .ToList();
+    }
+
+    /// <inheritdoc/>
+    public async Task<ProxmoxTask> CreateSnapshotAsync(string node, int vmid, string name, CancellationToken ct)
+    {
+        var arguments = new List<KeyValuePair<string, string>> { Pair(ProxmoxFields.SnapName, name) };
+        var call = new ProxmoxCall(
+            HttpMethod.Post,
+            ProxmoxOperations.CreateSnapshot,
+            ProxmoxPaths.Snapshots(node, vmid),
+            arguments);
+        return TaskOf(node, await SendAsync(call, ct), ProxmoxOperations.CreateSnapshot);
+    }
+
+    /// <inheritdoc/>
+    public async Task<ProxmoxTask> DeleteSnapshotAsync(string node, int vmid, string name, CancellationToken ct)
+    {
+        var call = new ProxmoxCall(
+            HttpMethod.Delete,
+            ProxmoxOperations.DeleteSnapshot,
+            ProxmoxPaths.Snapshot(node, vmid, name),
+            []);
+        return TaskOf(node, await SendAsync(call, ct), ProxmoxOperations.DeleteSnapshot);
+    }
+
+    /// <inheritdoc/>
+    public async Task<ProxmoxTask> RollbackSnapshotAsync(string node, int vmid, string name, CancellationToken ct)
+    {
+        var call = new ProxmoxCall(
+            HttpMethod.Post,
+            ProxmoxOperations.RollbackSnapshot,
+            ProxmoxPaths.Rollback(node, vmid, name),
+            []);
+        return TaskOf(node, await SendAsync(call, ct), ProxmoxOperations.RollbackSnapshot);
+    }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<ProxmoxBackup>> ListBackupsAsync(
+        string node,
+        string storage,
+        int vmid,
+        CancellationToken ct)
+    {
+        var call = Get(
+            ProxmoxOperations.ListBackups,
+            ProxmoxPaths.StorageContent(node, storage),
+            Pair(ProxmoxFields.Content, ProxmoxFields.ContentBackup),
+            Pair(ProxmoxFields.Vmid, ProxmoxVmIds.Format(vmid)));
+        var reply = await SendAsync(call, ct);
+        return reply.Items.Select(item => ToBackup(item, reply.Status)).ToList();
+    }
+
+    /// <inheritdoc/>
+    public async Task<ProxmoxTask> StartBackupAsync(
+        string node,
+        int vmid,
+        string storage,
+        string notes,
+        CancellationToken ct)
+    {
+        var arguments = new List<KeyValuePair<string, string>>
+        {
+            Pair(ProxmoxFields.Vmid, ProxmoxVmIds.Format(vmid)),
+            Pair(ProxmoxFields.Storage, storage),
+            Pair(ProxmoxFields.Mode, ProxmoxFields.ModeSnapshot),
+            Pair(ProxmoxFields.Compress, ProxmoxFields.CompressZstd),
+            Pair(ProxmoxFields.NotesTemplate, notes),
+        };
+        var call = new ProxmoxCall(
+            HttpMethod.Post,
+            ProxmoxOperations.StartBackup,
+            ProxmoxPaths.VzDump(node),
+            arguments);
+        return TaskOf(node, await SendAsync(call, ct), ProxmoxOperations.StartBackup);
+    }
+
+    /// <inheritdoc/>
+    public async Task<ProxmoxTask?> DeleteBackupAsync(string node, string storage, string volid, CancellationToken ct)
+    {
+        var call = new ProxmoxCall(
+            HttpMethod.Delete,
+            ProxmoxOperations.DeleteBackup,
+            ProxmoxPaths.StorageVolume(node, storage, volid),
+            []);
+        var reply = await SendAsync(call, ct);
+
+        // Some storages delete at once and answer no task; the caller has nothing to wait for then.
+        return string.IsNullOrWhiteSpace(reply.Value) ? null : new ProxmoxTask(node, reply.Value);
+    }
+
+    /// <inheritdoc/>
+    public async Task<ProxmoxTask> RestoreBackupAsync(string node, int vmid, string volid, CancellationToken ct)
+    {
+        var arguments = new List<KeyValuePair<string, string>>
+        {
+            Pair(ProxmoxFields.Vmid, ProxmoxVmIds.Format(vmid)),
+            Pair(ProxmoxFields.Archive, volid),
+            Pair(ProxmoxFields.Force, ProxmoxFields.On),
+        };
+        var call = new ProxmoxCall(
+            HttpMethod.Post,
+            ProxmoxOperations.RestoreBackup,
+            ProxmoxPaths.NodeMachines(node),
+            arguments);
+        return TaskOf(node, await SendAsync(call, ct), ProxmoxOperations.RestoreBackup);
+    }
+
+    /// <inheritdoc/>
+    public async Task<ProxmoxFirewallOptions> GetFirewallOptionsAsync(string node, int vmid, CancellationToken ct)
+    {
+        var reply = await SendAsync(
+            Get(ProxmoxOperations.GetFirewallOptions, ProxmoxPaths.FirewallOptions(node, vmid)),
+            ct);
+        var wire = reply.Object
+            ?? throw Malformed(ProxmoxOperations.GetFirewallOptions, reply.Status, ProxmoxProblems.NoFirewallOptions);
+        return ProxmoxFirewallMapping.OptionsOf(wire);
+    }
+
+    /// <inheritdoc/>
+    public async Task OpenFirewallAsync(string node, int vmid, CancellationToken ct)
+    {
+        var arguments = new List<KeyValuePair<string, string>>
+        {
+            Pair(ProxmoxFields.Enable, ProxmoxFields.On),
+            Pair(ProxmoxFields.PolicyIn, ProxmoxFields.PolicyAccept),
+            Pair(ProxmoxFields.PolicyOut, ProxmoxFields.PolicyAccept),
+        };
+        await SendAsync(
+            new ProxmoxCall(
+                HttpMethod.Put,
+                ProxmoxOperations.OpenFirewall,
+                ProxmoxPaths.FirewallOptions(node, vmid),
+                arguments),
+            ct);
+    }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<ProxmoxFirewallEntry>> ListFirewallRulesAsync(
+        string node,
+        int vmid,
+        CancellationToken ct)
+    {
+        var reply = await SendAsync(
+            Get(ProxmoxOperations.ListFirewallRules, ProxmoxPaths.FirewallRules(node, vmid)),
+            ct);
+        return reply.Items.Select(item => ToFirewallEntry(item, reply.Status)).ToList();
+    }
+
+    /// <inheritdoc/>
+    public async Task AddFirewallRuleAsync(
+        string node,
+        int vmid,
+        VirtualServerFirewallRule rule,
+        CancellationToken ct)
+    {
+        await SendAsync(
+            new ProxmoxCall(
+                HttpMethod.Post,
+                ProxmoxOperations.AddFirewallRule,
+                ProxmoxPaths.FirewallRules(node, vmid),
+                ProxmoxFirewallMapping.ArgumentsOf(rule)),
+            ct);
+    }
+
+    /// <inheritdoc/>
+    public async Task DeleteFirewallRuleAsync(string node, int vmid, int position, CancellationToken ct)
+    {
+        await SendAsync(
+            new ProxmoxCall(
+                HttpMethod.Delete,
+                ProxmoxOperations.DeleteFirewallRule,
+                ProxmoxPaths.FirewallRule(node, vmid, position),
+                []),
+            ct);
     }
 
     /// <inheritdoc/>
@@ -375,6 +574,55 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
             item.Integer(ProxmoxFields.MaxCpu),
             item.Long(ProxmoxFields.MaxMem),
             item.Long(ProxmoxFields.MaxDisk));
+    }
+
+    /// <summary>Reads one entry of a snapshot listing.</summary>
+    /// <param name="item">The entry.</param>
+    /// <param name="status">The HTTP status of the answer the entry came in, for the failure message.</param>
+    /// <returns>The snapshot.</returns>
+    /// <exception cref="ProxmoxApiException">The entry holds no name.</exception>
+    private static ProxmoxSnapshot ToSnapshot(ProxmoxObjectWire item, int status)
+    {
+        var name = item.Text(ProxmoxFields.Name)
+            ?? throw Malformed(ProxmoxOperations.ListSnapshots, status, ProxmoxProblems.EntryWithoutKey);
+        return new ProxmoxSnapshot(name, EpochOf(item.Long(ProxmoxFields.SnapTime)));
+    }
+
+    /// <summary>Reads one entry of a firewall rule listing.</summary>
+    /// <param name="item">The entry.</param>
+    /// <param name="status">The HTTP status of the answer the entry came in, for the failure message.</param>
+    /// <returns>The rule with its position.</returns>
+    /// <exception cref="ProxmoxApiException">The entry holds no position.</exception>
+    private static ProxmoxFirewallEntry ToFirewallEntry(ProxmoxObjectWire item, int status)
+    {
+        var position = item.Integer(ProxmoxFields.Position)
+            ?? throw Malformed(ProxmoxOperations.ListFirewallRules, status, ProxmoxProblems.EntryWithoutKey);
+        return new ProxmoxFirewallEntry(position, ProxmoxFirewallMapping.ManagedRule(item));
+    }
+
+    /// <summary>Reads one entry of a storage listing as a backup.</summary>
+    /// <param name="item">The entry.</param>
+    /// <param name="status">The HTTP status of the answer the entry came in, for the failure message.</param>
+    /// <returns>The backup.</returns>
+    /// <exception cref="ProxmoxApiException">The entry holds no volume id.</exception>
+    private static ProxmoxBackup ToBackup(ProxmoxObjectWire item, int status)
+    {
+        var volid = item.Text(ProxmoxFields.Volid)
+            ?? throw Malformed(ProxmoxOperations.ListBackups, status, ProxmoxProblems.EntryWithoutKey);
+        return new ProxmoxBackup(
+            volid,
+            item.Integer(ProxmoxFields.Vmid) ?? ProxmoxBackup.VmidOfVolume(volid),
+            item.Text(ProxmoxFields.Notes),
+            EpochOf(item.Long(ProxmoxFields.CreationTime)),
+            item.Long(ProxmoxFields.VolumeSize));
+    }
+
+    /// <summary>Reads a moment the platform gives in seconds since the Unix epoch.</summary>
+    /// <param name="seconds">The seconds, or <see langword="null"/> when the platform did not say.</param>
+    /// <returns>The moment, or <see langword="null"/> for none or a figure outside the range a date holds.</returns>
+    private static DateTimeOffset? EpochOf(long? seconds)
+    {
+        return seconds is > 0 and <= MaxEpochSeconds ? DateTimeOffset.FromUnixTimeSeconds(seconds.Value) : null;
     }
 
     /// <summary>Reads a power state.</summary>

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Tests.Support;
@@ -24,6 +25,12 @@ internal sealed class FakeProxmox : HttpMessageHandler
     /// <summary>The version the fake reports.</summary>
     private const string SampleVersion = "8.2.4";
 
+    /// <summary>The moment every snapshot and backup of the fake is dated.</summary>
+    private static readonly DateTimeOffset SnapshotTime = new(2026, 11, 12, 9, 0, 0, TimeSpan.Zero);
+
+    /// <summary>The rule for the name of a snapshot that the fake holds, as the platform does.</summary>
+    private static readonly Regex SnapshotNamePattern = new("^[A-Za-z][A-Za-z0-9_]{1,39}$", RegexOptions.Compiled);
+
     /// <summary>
     /// The exit status of a task that failed; it carries a sentence that echoes what the caller sent, as the real log
     /// does.
@@ -36,11 +43,38 @@ internal sealed class FakeProxmox : HttpMessageHandler
     /// <summary>The tasks by id.</summary>
     private readonly Dictionary<string, FakeTask> _tasks = new(StringComparer.Ordinal);
 
+    /// <summary>The backups the cluster holds, on every storage.</summary>
+    private readonly List<FakeBackup> _backups = [];
+
     /// <summary>The number of tasks started, which makes every task id different.</summary>
     private int _taskCounter;
 
+    /// <summary>The number of backups made, which makes every volume id different.</summary>
+    private int _backupCounter;
+
     /// <summary>Gets every request the plugin sent, in order.</summary>
     public List<RecordedRequest> Requests { get; } = [];
+
+    /// <summary>Gets the backups the cluster holds, on every storage.</summary>
+    public IReadOnlyList<FakeBackup> Backups => _backups;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether deleting a backup answers a task; the platform answers none for a
+    /// storage that deletes at once.
+    /// </summary>
+    public bool DeleteBackupAnswersTask { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the storage listing ignores the machine filter of the request and lists
+    /// every backup of the storage, as a platform that does not apply the filter would.
+    /// </summary>
+    public bool IgnoresVmidFilter { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the storage listing holds no backup, as a listing that lags behind the
+    /// task that made them would.
+    /// </summary>
+    public bool HidesBackups { get; set; }
 
     /// <summary>Gets or sets how many times a task answers that it is running before it ends.</summary>
     public int TaskPolls { get; set; } = 1;
@@ -167,6 +201,20 @@ internal sealed class FakeProxmox : HttpMessageHandler
         };
         _machines.Add(machine);
         return machine;
+    }
+
+    /// <summary>Adds a backup of a machine to a storage.</summary>
+    /// <param name="vmid">The id of the machine the backup is of.</param>
+    /// <param name="storage">The id of the storage.</param>
+    /// <param name="notes">The notes of the backup, or <see langword="null"/> for none.</param>
+    /// <returns>The backup.</returns>
+    public FakeBackup AddBackup(int vmid, string storage, string? notes)
+    {
+        _backupCounter++;
+        var volid = $"{storage}:backup/vzdump-qemu-{vmid}-2026_11_12-09_00_{_backupCounter:D2}.vma.zst";
+        var backup = new FakeBackup(storage, volid, vmid, notes);
+        _backups.Add(backup);
+        return backup;
     }
 
     /// <summary>Finds a machine by id.</summary>
@@ -334,6 +382,21 @@ internal sealed class FakeProxmox : HttpMessageHandler
             return Machine(request, machine, rest);
         }
 
+        if (segments is ["nodes", var dumpNode, "vzdump"] && request.Method == HttpMethod.Post)
+        {
+            return StartBackup(dumpNode, request.Form);
+        }
+
+        if (segments is ["nodes", var restoreNode, "qemu"] && request.Method == HttpMethod.Post)
+        {
+            return RestoreBackup(restoreNode, request.Form);
+        }
+
+        if (segments is ["nodes", _, "storage", var storage, "content", .. var volume])
+        {
+            return StorageContent(request, storage, volume);
+        }
+
         return Reply(HttpStatusCode.NotFound, "{}");
     }
 
@@ -360,6 +423,16 @@ internal sealed class FakeProxmox : HttpMessageHandler
             ["status", "start"] when method == HttpMethod.Post => PowerChange(machine, true, "qmstart"),
             ["status", "shutdown"] when method == HttpMethod.Post => PowerChange(machine, false, "qmshutdown"),
             ["status", "reboot"] when method == HttpMethod.Post => Reboot(machine),
+            ["snapshot"] when method == HttpMethod.Get => Data(SnapshotList(machine)),
+            ["snapshot"] when method == HttpMethod.Post => CreateSnapshot(machine, request.Form),
+            ["snapshot", var name] when method == HttpMethod.Delete => DeleteSnapshot(machine, name),
+            ["snapshot", var name, "rollback"] when method == HttpMethod.Post => Rollback(machine, name),
+            ["firewall", "options"] when method == HttpMethod.Get => Data(FirewallOptions(machine)),
+            ["firewall", "options"] when method == HttpMethod.Put => ChangeFirewallOptions(machine, request.Form),
+            ["firewall", "rules"] when method == HttpMethod.Get => Data(FirewallRuleList(machine)),
+            ["firewall", "rules"] when method == HttpMethod.Post => AddFirewallRule(machine, request.Form),
+            ["firewall", "rules", var position] when method == HttpMethod.Delete =>
+                DeleteFirewallRule(machine, position),
             _ => Reply(HttpStatusCode.NotFound, "{}"),
         };
     }
@@ -432,6 +505,11 @@ internal sealed class FakeProxmox : HttpMessageHandler
             [machine.BootKey] = "local-lvm:vm-" + vmid + "-disk-0,size=" + gib + "G",
             ["ide2"] = "none,media=cdrom",
         };
+        if (machine.Net0 is not null)
+        {
+            configuration["net0"] = machine.Net0;
+        }
+
         if (machine.Name is not null)
         {
             configuration["name"] = machine.Name;
@@ -562,6 +640,9 @@ internal sealed class FakeProxmox : HttpMessageHandler
                 case "sshkeys":
                     machine.SshKeys = value;
                     break;
+                case "net0":
+                    machine.Net0 = value;
+                    break;
             }
         }
 
@@ -632,13 +713,271 @@ internal sealed class FakeProxmox : HttpMessageHandler
     /// <param name="node">The node it runs on.</param>
     /// <param name="kind">The kind of task.</param>
     /// <param name="vmid">The machine it concerns.</param>
+    /// <param name="onDone">
+    /// What the platform does once the task has ended with success, or <see langword="null"/>.
+    /// </param>
     /// <returns>The answer with the task id.</returns>
-    private HttpResponseMessage StartTask(string node, string kind, int vmid)
+    private HttpResponseMessage StartTask(string node, string kind, int vmid, Action? onDone = null)
     {
         _taskCounter++;
         var upid = $"UPID:{node}:{_taskCounter:X8}:0000ABCD:65F0A0B1:{kind}:{vmid}:hostpanel@pve!panel:";
-        _tasks[upid] = new FakeTask(TaskPolls);
+        _tasks[upid] = new FakeTask(TaskPolls, onDone);
         return Data(upid);
+    }
+
+    /// <summary>Lists the snapshots of a machine, with the live state the platform lists beside them.</summary>
+    /// <param name="machine">The machine.</param>
+    /// <returns>The entries.</returns>
+    private static List<Dictionary<string, object?>> SnapshotList(FakeMachine machine)
+    {
+        var entries = machine.Snapshots
+            .Select(snapshot => new Dictionary<string, object?>
+            {
+                ["name"] = snapshot.Name,
+                ["description"] = "Taken by a test",
+                ["snaptime"] = snapshot.Time.ToUnixTimeSeconds(),
+            })
+            .ToList();
+        entries.Add(new Dictionary<string, object?> { ["name"] = "current", ["description"] = "You are here!" });
+        return entries;
+    }
+
+    /// <summary>
+    /// Takes a snapshot; a name the platform refuses, a name that exists and a locked machine are errors.
+    /// </summary>
+    /// <param name="machine">The machine.</param>
+    /// <param name="form">The parameters of the snapshot.</param>
+    /// <returns>The answer with the task id.</returns>
+    private HttpResponseMessage CreateSnapshot(FakeMachine machine, IReadOnlyDictionary<string, string> form)
+    {
+        var name = form.GetValueOrDefault("snapname") ?? string.Empty;
+        if (machine.Lock is not null
+            || !SnapshotNamePattern.IsMatch(name)
+            || machine.Snapshots.Any(snapshot => snapshot.Name == name))
+        {
+            return Failure();
+        }
+
+        machine.Snapshots.Add(new FakeSnapshot(name, SnapshotTime));
+        return StartTask(machine.Node, "qmsnapshot", machine.Vmid);
+    }
+
+    /// <summary>Deletes a snapshot; one that is not there and a locked machine are errors.</summary>
+    /// <param name="machine">The machine.</param>
+    /// <param name="name">The name of the snapshot.</param>
+    /// <returns>The answer with the task id.</returns>
+    private HttpResponseMessage DeleteSnapshot(FakeMachine machine, string name)
+    {
+        var snapshot = machine.Snapshots.FirstOrDefault(candidate => candidate.Name == name);
+        if (machine.Lock is not null || snapshot is null)
+        {
+            return Failure();
+        }
+
+        machine.Snapshots.Remove(snapshot);
+        return StartTask(machine.Node, "qmdelsnapshot", machine.Vmid);
+    }
+
+    /// <summary>
+    /// Rolls a machine back; a snapshot that is not there, a locked machine and a running one are errors.
+    /// </summary>
+    /// <param name="machine">The machine.</param>
+    /// <param name="name">The name of the snapshot.</param>
+    /// <returns>The answer with the task id.</returns>
+    private HttpResponseMessage Rollback(FakeMachine machine, string name)
+    {
+        if (machine.Lock is not null || machine.Running || machine.Snapshots.All(snapshot => snapshot.Name != name))
+        {
+            return Failure();
+        }
+
+        machine.RolledBackTo = name;
+        return StartTask(machine.Node, "qmrollback", machine.Vmid);
+    }
+
+    /// <summary>Starts a backup; the backup is listed once the task has ended, as on the platform.</summary>
+    /// <param name="node">The node.</param>
+    /// <param name="form">The parameters of the backup.</param>
+    /// <returns>The answer with the task id, or a failure for a machine that is not there or is locked.</returns>
+    private HttpResponseMessage StartBackup(string node, IReadOnlyDictionary<string, string> form)
+    {
+        var storage = form.GetValueOrDefault("storage");
+        if (!int.TryParse(form.GetValueOrDefault("vmid"), NumberStyles.None, CultureInfo.InvariantCulture, out var vmid)
+            || Find(vmid) is not { Template: false, Lock: null } machine
+            || machine.Node != node
+            || string.IsNullOrEmpty(storage)
+            || form.GetValueOrDefault("mode") != "snapshot")
+        {
+            return Failure();
+        }
+
+        var notes = form.GetValueOrDefault("notes-template");
+        return StartTask(node, "vzdump", vmid, () => AddBackup(vmid, storage, notes));
+    }
+
+    /// <summary>
+    /// Restores a machine from a backup; a missing backup, a running machine and a locked one are errors.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="form">The parameters of the restore.</param>
+    /// <returns>The answer with the task id.</returns>
+    private HttpResponseMessage RestoreBackup(string node, IReadOnlyDictionary<string, string> form)
+    {
+        var archive = form.GetValueOrDefault("archive");
+        if (!int.TryParse(form.GetValueOrDefault("vmid"), NumberStyles.None, CultureInfo.InvariantCulture, out var vmid)
+            || Find(vmid) is not { Running: false, Lock: null } machine
+            || machine.Node != node
+            || form.GetValueOrDefault("force") != "1"
+            || _backups.All(backup => backup.Volid != archive))
+        {
+            return Failure();
+        }
+
+        machine.RestoredFrom = archive;
+        return StartTask(node, "qmrestore", vmid);
+    }
+
+    /// <summary>Lists or deletes the content of a storage.</summary>
+    /// <param name="request">The request.</param>
+    /// <param name="storage">The id of the storage.</param>
+    /// <param name="volume">The segments after <c>content</c>: none for a listing, the volume id for a delete.</param>
+    /// <returns>The answer.</returns>
+    private HttpResponseMessage StorageContent(RecordedRequest request, string storage, string[] volume)
+    {
+        if (volume.Length == 0 && request.Method == HttpMethod.Get)
+        {
+            var vmid = request.Query.GetValueOrDefault("vmid");
+            var listed = _backups
+                .Where(backup => backup.Storage == storage
+                    && request.Query.GetValueOrDefault("content") == "backup"
+                    && !HidesBackups
+                    && (IgnoresVmidFilter
+                        || vmid is null
+                        || backup.Vmid.ToString(CultureInfo.InvariantCulture) == vmid))
+                .Select(BackupEntry)
+                .ToList();
+            return Data(listed);
+        }
+
+        var volid = string.Join('/', volume);
+        var found = _backups.FirstOrDefault(backup => backup.Storage == storage && backup.Volid == volid);
+        if (volume.Length == 0 || request.Method != HttpMethod.Delete || found is null)
+        {
+            return Failure();
+        }
+
+        _backups.Remove(found);
+        return DeleteBackupAnswersTask ? StartTask(DefaultNode, "vzdelete", found.Vmid) : Data(null);
+    }
+
+    /// <summary>Builds the listing entry of a backup.</summary>
+    /// <param name="backup">The backup.</param>
+    /// <returns>The entry.</returns>
+    private static Dictionary<string, object?> BackupEntry(FakeBackup backup)
+    {
+        var entry = new Dictionary<string, object?>
+        {
+            ["volid"] = backup.Volid,
+            ["content"] = "backup",
+            ["format"] = "vma.zst",
+            ["vmid"] = backup.Vmid,
+            ["ctime"] = SnapshotTime.ToUnixTimeSeconds(),
+            ["size"] = 1073741824,
+        };
+        if (backup.Notes is not null)
+        {
+            entry["notes"] = backup.Notes;
+        }
+
+        return entry;
+    }
+
+    /// <summary>Builds the firewall options of a machine as the platform answers them.</summary>
+    /// <param name="machine">The machine.</param>
+    /// <returns>The options.</returns>
+    private static Dictionary<string, object?> FirewallOptions(FakeMachine machine)
+    {
+        return new Dictionary<string, object?>
+        {
+            ["enable"] = machine.FirewallEnabled ? 1 : 0,
+            ["policy_in"] = machine.PolicyIn,
+            ["policy_out"] = machine.PolicyOut,
+        };
+    }
+
+    /// <summary>Changes the firewall options of a machine.</summary>
+    /// <param name="machine">The machine.</param>
+    /// <param name="form">The parameters of the change.</param>
+    /// <returns>The answer.</returns>
+    private static HttpResponseMessage ChangeFirewallOptions(
+        FakeMachine machine,
+        IReadOnlyDictionary<string, string> form)
+    {
+        foreach (var (name, value) in form)
+        {
+            switch (name)
+            {
+                case "enable":
+                    machine.FirewallEnabled = value == "1";
+                    break;
+                case "policy_in":
+                    machine.PolicyIn = value;
+                    break;
+                case "policy_out":
+                    machine.PolicyOut = value;
+                    break;
+            }
+        }
+
+        return Data(null);
+    }
+
+    /// <summary>Lists the firewall rules of a machine, each with its position.</summary>
+    /// <param name="machine">The machine.</param>
+    /// <returns>The entries.</returns>
+    private static List<Dictionary<string, object?>> FirewallRuleList(FakeMachine machine)
+    {
+        return machine.FirewallRules
+            .Select((rule, position) =>
+            {
+                var entry = rule.ToDictionary(pair => pair.Key, pair => (object?)pair.Value);
+                entry["pos"] = position;
+                return entry;
+            })
+            .ToList();
+    }
+
+    /// <summary>Adds a firewall rule at the end of the list; a rule with no type or action is an error.</summary>
+    /// <param name="machine">The machine.</param>
+    /// <param name="form">The parameters of the rule.</param>
+    /// <returns>The answer.</returns>
+    private static HttpResponseMessage AddFirewallRule(FakeMachine machine, IReadOnlyDictionary<string, string> form)
+    {
+        if (!form.ContainsKey("type") || !form.ContainsKey("action"))
+        {
+            return Failure();
+        }
+
+        var rule = form.ToDictionary(pair => pair.Key, pair => pair.Value);
+        rule.TryAdd("enable", "1");
+        machine.FirewallRules.Add(rule);
+        return Data(null);
+    }
+
+    /// <summary>Deletes the firewall rule at a position; a position that holds none is an error.</summary>
+    /// <param name="machine">The machine.</param>
+    /// <param name="position">The position as text.</param>
+    /// <returns>The answer.</returns>
+    private static HttpResponseMessage DeleteFirewallRule(FakeMachine machine, string position)
+    {
+        if (!int.TryParse(position, NumberStyles.None, CultureInfo.InvariantCulture, out var index)
+            || index >= machine.FirewallRules.Count)
+        {
+            return Failure();
+        }
+
+        machine.FirewallRules.RemoveAt(index);
+        return Data(null);
     }
 
     /// <summary>Answers a read of a task's status.</summary>
@@ -657,6 +996,11 @@ internal sealed class FakeProxmox : HttpMessageHandler
             return Data(new Dictionary<string, object?> { ["status"] = "running" });
         }
 
+        if (!FailTasks)
+        {
+            task.Finish();
+        }
+
         return Data(
             new Dictionary<string, object?> { ["status"] = "stopped", ["exitstatus"] = FailTasks ? FailedExit : "OK" });
     }
@@ -672,14 +1016,29 @@ internal sealed class FakeProxmox : HttpMessageHandler
     /// <summary>The state of one task.</summary>
     private sealed class FakeTask
     {
+        /// <summary>What the platform does once the task has ended with success, or <see langword="null"/>.</summary>
+        private Action? _onDone;
+
         /// <summary>Initializes the task.</summary>
         /// <param name="polls">How many times it answers running.</param>
-        public FakeTask(int polls)
+        /// <param name="onDone">
+        /// What the platform does once the task has ended with success, or <see langword="null"/>.
+        /// </param>
+        public FakeTask(int polls, Action? onDone)
         {
             PollsLeft = polls;
+            _onDone = onDone;
         }
 
         /// <summary>Gets or sets how many times the task still answers running.</summary>
         public int PollsLeft { get; set; }
+
+        /// <summary>Does what the platform does once the task has ended with success, once.</summary>
+        public void Finish()
+        {
+            var onDone = _onDone;
+            _onDone = null;
+            onDone?.Invoke();
+        }
     }
 }

@@ -22,4 +22,9 @@ internal static class ProxmoxConfigKeys
 
     /// <summary>The disk format of a clone on a file storage; the platform's when it is not saved.</summary>
     public const string CloneFormat = "clone_format";
+
+    /// <summary>
+    /// The storage the backups of the machines are made on and read from; without it the backup operations are refused.
+    /// </summary>
+    public const string BackupStorage = "backup_storage";
 }

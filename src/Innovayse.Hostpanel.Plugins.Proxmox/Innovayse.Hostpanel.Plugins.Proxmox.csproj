@@ -2,8 +2,8 @@
   <PropertyGroup>
     <AssemblyName>Innovayse.Hostpanel.Plugins.Proxmox</AssemblyName>
     <RootNamespace>Innovayse.Hostpanel.Plugins.Proxmox</RootNamespace>
-    <Version>1.1.0</Version>
-    <Description>Proxmox VE virtual server plugin for Hostpanel: QEMU servers cloned from templates, power, plan, root password, usage, catalogue and listing.</Description>
+    <Version>1.2.0</Version>
+    <Description>Proxmox VE virtual server plugin for Hostpanel: QEMU servers cloned from templates, power, plan, root password, snapshots, backups, firewall rules, usage, catalogue and listing.</Description>
   </PropertyGroup>
 
   <ItemGroup>

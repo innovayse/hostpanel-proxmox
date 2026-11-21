@@ -6,6 +6,7 @@ using Hostpanel.Sdk.Plugins.Provisioning;
 using Hostpanel.Sdk.Plugins.VirtualServers;
 using Innovayse.Hostpanel.Plugins.Proxmox.Application;
 using Innovayse.Hostpanel.Plugins.Proxmox.Domain;
+using Innovayse.Hostpanel.Plugins.Proxmox.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.Proxmox.Tests;
 
@@ -56,7 +57,14 @@ public sealed class PluginManifestTests
         var manifest = Load();
 
         Assert.Equal(
-            new[] { PluginCapabilities.VirtualServer, PluginCapabilities.VirtualServerList },
+            new[]
+            {
+                PluginCapabilities.VirtualServer,
+                PluginCapabilities.VirtualServerList,
+                PluginCapabilities.VirtualServerSnapshots,
+                PluginCapabilities.VirtualServerBackups,
+                PluginCapabilities.VirtualServerFirewall,
+            },
             manifest.Capabilities.ToArray());
         Assert.Equal(new[] { "proxmox" }, manifest.ServerModules.ToArray());
         Assert.Empty(PluginServerModules.Validate(manifest.ServerModules));
@@ -73,6 +81,28 @@ public sealed class PluginManifestTests
         Assert.Equal(typeof(ProxmoxVirtualServerProvider), type);
         Assert.True(typeof(IVirtualServerPlugin).IsAssignableFrom(type));
         Assert.True(typeof(IVirtualServerListPlugin).IsAssignableFrom(type));
+        Assert.True(typeof(IVirtualServerSnapshotPlugin).IsAssignableFrom(type));
+        Assert.True(typeof(IVirtualServerBackupPlugin).IsAssignableFrom(type));
+        Assert.True(typeof(IVirtualServerFirewallPlugin).IsAssignableFrom(type));
+    }
+
+    /// <summary>
+    /// The console is not declared: the contract carries one address that opens it, and Proxmox VE needs a ticket and a
+    /// relay, so the capability is not promised and the operation answers that it is not supported.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task Manifest_DoesNotDeclareTheConsole_AndTheOperationIsNotSupported()
+    {
+        var harness = new ProviderHarness();
+
+        var result = await harness.Provider.CreateConsoleSessionAsync(
+            ProviderHarness.Account(100),
+            CancellationToken.None);
+
+        Assert.DoesNotContain(PluginCapabilities.VirtualServerConsole, Load().Capabilities);
+        Assert.Equal(PanelOperationOutcome.NotSupported, result.Outcome);
+        Assert.Empty(harness.Cluster.Requests);
     }
 
     /// <summary>
@@ -117,23 +147,25 @@ public sealed class PluginManifestTests
             ProxmoxConfigKeys.ClonePool,
             ProxmoxConfigKeys.CloneTargetNode,
             ProxmoxConfigKeys.CloneFormat,
+            ProxmoxConfigKeys.BackupStorage,
         })
         {
             Assert.Equal(PluginSettingType.Text, settings[key].Type);
         }
 
-        Assert.Equal(6, settings.Count);
+        Assert.Equal(7, settings.Count);
         Assert.DoesNotContain(settings.Values, setting => setting.Key != ProxmoxConfigKeys.Plans && setting.Required);
     }
 
     /// <summary>
-    /// The plugin asks the transport for the client of a server, which needs SDK 3.7.0 and so a host of 0.5.0 or later.
-    /// On an older host the call fails with a missing method error.
+    /// The plugin builds the address of a server with the SDK's address helper and implements the snapshot, backup and
+    /// firewall interfaces, which need SDK 3.11.0 and so a host of 0.8.0 or later. On an older host the call fails with
+    /// a missing method error.
     /// </summary>
     [Fact]
     public void Manifest_MinHostVersion_IsTheFirstHostThatShipsTheSdkMembersTheCodeCalls()
     {
-        Assert.Equal("0.5.0", Load().MinHostVersion);
+        Assert.Equal("0.8.0", Load().MinHostVersion);
     }
 
     /// <summary>The manifest version equals the assembly version, so a release cannot ship a stale manifest.</summary>

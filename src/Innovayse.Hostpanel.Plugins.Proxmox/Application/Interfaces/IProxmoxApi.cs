@@ -1,3 +1,4 @@
+using Hostpanel.Sdk.Plugins.VirtualServers;
 using Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 using Innovayse.Hostpanel.Plugins.Proxmox.Domain.Enums;
 
@@ -98,6 +99,109 @@ internal interface IProxmoxApi
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The task that deletes it.</returns>
     Task<ProxmoxTask> DeleteAsync(string node, int vmid, CancellationToken ct);
+
+    /// <summary>Lists the snapshots of one machine, without the live state the platform lists beside them.</summary>
+    /// <param name="node">The node the machine is on.</param>
+    /// <param name="vmid">The id of the machine.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The snapshots, in the order the platform gave them.</returns>
+    Task<IReadOnlyList<ProxmoxSnapshot>> ListSnapshotsAsync(string node, int vmid, CancellationToken ct);
+
+    /// <summary>Takes a snapshot of a machine, without its memory.</summary>
+    /// <param name="node">The node the machine is on.</param>
+    /// <param name="vmid">The id of the machine.</param>
+    /// <param name="name">The name of the snapshot.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The task that makes the snapshot.</returns>
+    Task<ProxmoxTask> CreateSnapshotAsync(string node, int vmid, string name, CancellationToken ct);
+
+    /// <summary>Deletes a snapshot.</summary>
+    /// <param name="node">The node the machine is on.</param>
+    /// <param name="vmid">The id of the machine.</param>
+    /// <param name="name">The name of the snapshot.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The task that deletes it.</returns>
+    Task<ProxmoxTask> DeleteSnapshotAsync(string node, int vmid, string name, CancellationToken ct);
+
+    /// <summary>Returns a machine to a snapshot; the disks of the machine are replaced.</summary>
+    /// <param name="node">The node the machine is on.</param>
+    /// <param name="vmid">The id of the machine.</param>
+    /// <param name="name">The name of the snapshot.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The task that rolls the machine back.</returns>
+    Task<ProxmoxTask> RollbackSnapshotAsync(string node, int vmid, string name, CancellationToken ct);
+
+    /// <summary>Lists the backups of one machine on a storage.</summary>
+    /// <param name="node">The node the storage is read on.</param>
+    /// <param name="storage">The id of the backup storage.</param>
+    /// <param name="vmid">The id of the machine.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The backups, in the order the platform gave them.</returns>
+    Task<IReadOnlyList<ProxmoxBackup>> ListBackupsAsync(string node, string storage, int vmid, CancellationToken ct);
+
+    /// <summary>Starts a backup of a machine; the machine keeps running.</summary>
+    /// <param name="node">The node the machine is on.</param>
+    /// <param name="vmid">The id of the machine.</param>
+    /// <param name="storage">The id of the backup storage.</param>
+    /// <param name="notes">The notes of the backup, which hold the name the host asked for.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The task that makes the backup.</returns>
+    Task<ProxmoxTask> StartBackupAsync(string node, int vmid, string storage, string notes, CancellationToken ct);
+
+    /// <summary>Deletes a backup.</summary>
+    /// <param name="node">The node the storage is read on.</param>
+    /// <param name="storage">The id of the backup storage.</param>
+    /// <param name="volid">The id of the backup volume.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The task that deletes it, or <see langword="null"/> when the platform did it at once.</returns>
+    Task<ProxmoxTask?> DeleteBackupAsync(string node, string storage, string volid, CancellationToken ct);
+
+    /// <summary>Restores a machine from a backup, replacing the machine that has the id.</summary>
+    /// <param name="node">The node the machine is on.</param>
+    /// <param name="vmid">The id of the machine.</param>
+    /// <param name="volid">The id of the backup volume.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The task that restores the machine.</returns>
+    Task<ProxmoxTask> RestoreBackupAsync(string node, int vmid, string volid, CancellationToken ct);
+
+    /// <summary>Reads the firewall switches of one machine.</summary>
+    /// <param name="node">The node the machine is on.</param>
+    /// <param name="vmid">The id of the machine.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The switches.</returns>
+    Task<ProxmoxFirewallOptions> GetFirewallOptionsAsync(string node, int vmid, CancellationToken ct);
+
+    /// <summary>
+    /// Switches the firewall of a machine on and lets it pass the traffic no rule matches, in both directions.
+    /// </summary>
+    /// <param name="node">The node the machine is on.</param>
+    /// <param name="vmid">The id of the machine.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>A task that completes when the platform accepted the change.</returns>
+    Task OpenFirewallAsync(string node, int vmid, CancellationToken ct);
+
+    /// <summary>Lists the firewall rules of one machine, in the order they apply.</summary>
+    /// <param name="node">The node the machine is on.</param>
+    /// <param name="vmid">The id of the machine.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The rules with their positions; a rule the host's rule cannot describe carries none.</returns>
+    Task<IReadOnlyList<ProxmoxFirewallEntry>> ListFirewallRulesAsync(string node, int vmid, CancellationToken ct);
+
+    /// <summary>Adds a firewall rule at the end of the list of a machine.</summary>
+    /// <param name="node">The node the machine is on.</param>
+    /// <param name="vmid">The id of the machine.</param>
+    /// <param name="rule">The rule.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>A task that completes when the platform accepted the rule.</returns>
+    Task AddFirewallRuleAsync(string node, int vmid, VirtualServerFirewallRule rule, CancellationToken ct);
+
+    /// <summary>Deletes the firewall rule at a position; the rules after it move up by one.</summary>
+    /// <param name="node">The node the machine is on.</param>
+    /// <param name="vmid">The id of the machine.</param>
+    /// <param name="position">The position of the rule in the list.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>A task that completes when the platform accepted the delete.</returns>
+    Task DeleteFirewallRuleAsync(string node, int vmid, int position, CancellationToken ct);
 
     /// <summary>Reads where a task is.</summary>
     /// <param name="task">The task.</param>

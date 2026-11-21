@@ -77,4 +77,61 @@ public sealed class ProxmoxPlacementSettingsTests
         Assert.False(new ProxmoxPlacement(null, null, "pve1", null).MovesFrom("pve1"));
         Assert.False(ProxmoxPlacement.None.MovesFrom("pve1"));
     }
+
+    /// <summary>An option replaces the setting of the same name and leaves the others.</summary>
+    [Fact]
+    public void WithOptions_ReplacesTheSettingsOfTheSameName()
+    {
+        var settings = new ProxmoxPlacementSettings("local-lvm", "customers", "pve1", "raw");
+        var options = new Dictionary<string, string> { ["clone_storage"] = "fast", ["clone_format"] = "qcow2" };
+
+        var merged = settings.WithOptions(options);
+
+        Assert.Equal(new ProxmoxPlacementSettings("fast", "customers", "pve1", "qcow2"), merged);
+    }
+
+    /// <summary>No options, a blank option and a key the plugin does not know leave the settings as they are.</summary>
+    [Fact]
+    public void WithOptions_NoneBlankOrUnknown_ChangeNothing()
+    {
+        var settings = new ProxmoxPlacementSettings("local-lvm", null, null, null);
+
+        Assert.Equal(settings, settings.WithOptions(null));
+        Assert.Equal(settings, settings.WithOptions(new Dictionary<string, string> { ["clone_storage"] = " " }));
+        Assert.Equal(settings, settings.WithOptions(new Dictionary<string, string> { ["region"] = "eu" }));
+    }
+
+    /// <summary>Options are judged on their own: only a value that is not an id of its kind is invalid.</summary>
+    [Fact]
+    public void OptionsAreValid_JudgesTheOptionsOnly()
+    {
+        Assert.True(ProxmoxPlacementSettings.OptionsAreValid(null));
+        Assert.True(ProxmoxPlacementSettings.OptionsAreValid(new Dictionary<string, string> { ["clone_pool"] = "p1" }));
+        Assert.True(ProxmoxPlacementSettings.OptionsAreValid(new Dictionary<string, string> { ["other"] = "!!" }));
+        Assert.False(
+            ProxmoxPlacementSettings.OptionsAreValid(new Dictionary<string, string> { ["clone_pool"] = "_p" }));
+        Assert.False(ProxmoxPlacementSettings.OptionsAreValid(
+            new Dictionary<string, string> { ["clone_format"] = "iso", ["clone_storage"] = "ok" }));
+    }
+
+    /// <summary>The settings are valid when reading them would not throw.</summary>
+    [Fact]
+    public void AreValid_MatchesWhetherReadThrows()
+    {
+        Assert.True(new ProxmoxPlacementSettings(null, " ", "pve1", "raw").AreValid());
+        Assert.False(new ProxmoxPlacementSettings("bad storage", null, null, null).AreValid());
+    }
+
+    /// <summary>
+    /// The backup storage is trimmed and kept, none for a blank one, and a value that is not an id throws.
+    /// </summary>
+    [Fact]
+    public void ReadBackupStorage_TrimsBlankIsNoneAndBadThrows()
+    {
+        Assert.Equal("backups", ProxmoxPlacementSettings.ReadBackupStorage(" backups "));
+        Assert.Null(ProxmoxPlacementSettings.ReadBackupStorage(null));
+        Assert.Null(ProxmoxPlacementSettings.ReadBackupStorage("  "));
+        var thrown = Assert.Throws<ProxmoxSettingException>(() => ProxmoxPlacementSettings.ReadBackupStorage("bad id"));
+        Assert.DoesNotContain("bad id", thrown.Message, StringComparison.Ordinal);
+    }
 }

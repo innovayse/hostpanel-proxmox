@@ -12,19 +12,10 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Infrastructure.Configuration;
 /// </summary>
 internal sealed class ProxmoxEndpoint
 {
-    /// <summary>The scheme of every address: the token never travels over plain HTTP.</summary>
-    private const string SecureScheme = "https";
-
     /// <summary>
     /// The path every call of the JSON API sits under; it ends in a slash so a relative path joins to it.
     /// </summary>
     private const string ApiPath = "/api2/json/";
-
-    /// <summary>The lowest TCP port a server address may carry.</summary>
-    private const int MinPort = 1;
-
-    /// <summary>The highest TCP port a server address may carry.</summary>
-    private const int MaxPort = 65535;
 
     /// <summary>The separator between query arguments.</summary>
     private const string QuerySeparator = "&";
@@ -88,19 +79,18 @@ internal sealed class ProxmoxEndpoint
             return null;
         }
 
-        if (string.IsNullOrWhiteSpace(server.Hostname) || Uri.CheckHostName(server.Hostname) == UriHostNameType.Unknown)
+        try
         {
+            // The scheme, the host (an IPv6 literal bracketed), the port and the host name check are the SDK's, so no
+            // plugin keeps its own copy; the plugin adds only the path of its API.
+            var baseAddress = new Uri(PanelServerAddress.BaseUri(server, ProxmoxConnectionDefaults.Port), ApiPath);
+            return new ProxmoxEndpoint(baseAddress, TokenPrefix + server.Username + SecretSeparator + server.ApiToken);
+        }
+        catch (ArgumentException)
+        {
+            // A host name or a port the SDK refuses is an outcome of the saved server, not a fault.
             return null;
         }
-
-        var port = server.Port ?? ProxmoxConnectionDefaults.Port;
-        if (port is < MinPort or > MaxPort)
-        {
-            return null;
-        }
-
-        var baseAddress = new UriBuilder(SecureScheme, server.Hostname, port) { Path = ApiPath }.Uri;
-        return new ProxmoxEndpoint(baseAddress, TokenPrefix + server.Username + SecretSeparator + server.ApiToken);
     }
 
     /// <summary>Builds the address of a call.</summary>

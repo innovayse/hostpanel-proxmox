@@ -30,8 +30,9 @@ creates the plugin and the plugin has to compose itself. `Architecture/LayerDepe
 ## The manifest (`plugin.json`)
 
 - `id` is the plugin id: lower case, digits and single hyphens, never changed after release.
-- `author` is `Innovayse`. `type` is `Provisioning`. `capabilities` lists `virtualServer` and `virtualServerList`. `serverModules` lists the module
-  ids the plugin serves.
+- `author` is `Innovayse`. `type` is `Provisioning`. `capabilities` lists `virtualServer`, `virtualServerList`,
+  `virtualServerSnapshots`, `virtualServerBackups` and `virtualServerFirewall`; `virtualServerConsole` is not declared
+  until the SDK has a contract for a relay. `serverModules` lists the module ids the plugin serves.
 - `entryPoint` is the full name of the provider class and must be updated if the class moves.
 - `version` equals `<Version>` in the project file and the release tag, without the `v`.
 
@@ -41,8 +42,10 @@ creates the plugin and the plugin has to compose itself. `Architecture/LayerDepe
 - **Reach Proxmox VE only through `IPanelTransport`.** The plugin never creates its own `HttpClient`.
 - **Never log or report a token secret, a root password or a Proxmox VE response body.**
 - **Refusals, missing servers and unsupported operations are outcomes**, never exceptions. Throw only when the result is
-  unknown (an unexpected status, a task that failed or ran out of time), so the host retries. A refusal is final and is never
-  worked out from text that echoes what the caller sent.
+  unknown (an unexpected status, a task that failed), so the host retries. A task that is still running when the wait
+  ends is `Pending` for an operation whose result has it: the platform accepted the work and the repeat finds it done or
+  locked. An operation whose result has no `Pending` (a create, a rebuild) throws the timeout. A refusal is final and is
+  never worked out from text that echoes what the caller sent.
 - **Every operation is idempotent**, as the SDK contract states.
 - **No external product names, internal system names or real server data** in code, comments, fixtures or documentation.
 

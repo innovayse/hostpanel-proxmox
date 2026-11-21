@@ -2,9 +2,9 @@
   "manifestVersion": 2,
   "id": "proxmox",
   "name": "Proxmox VE",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "Innovayse",
-  "description": "Virtual servers on Proxmox VE: QEMU machines cloned from a template, with power, plan changes, root password, rebuild, usage, image and plan lists and server listing.",
+  "description": "Virtual servers on Proxmox VE: QEMU machines cloned from a template, with power, plan changes, root password, rebuild, snapshots, backups, firewall rules, usage, image and plan lists and server listing.",
   "type": "Provisioning",
   "category": "Hosting / Provisioning",
   "color": "#e57000",
@@ -13,7 +13,7 @@
   "entryPoint": "Innovayse.Hostpanel.Plugins.Proxmox.Application.ProxmoxVirtualServerProvider",
   "sdkVersion": "1.0",
   "license": "Proprietary",
-  "minHostVersion": "0.5.0",
+  "minHostVersion": "0.8.0",
   "permissions": [],
   "documentationUrl": "https://github.com/innovayse/hostpanel-proxmox#readme",
   "supportUrl": "https://github.com/innovayse/hostpanel-proxmox/issues",
@@ -21,7 +21,10 @@
   "integrationsCategory": "Provisioning",
   "capabilities": [
     "virtualServer",
-    "virtualServerList"
+    "virtualServerList",
+    "virtualServerSnapshots",
+    "virtualServerBackups",
+    "virtualServerFirewall"
   ],
   "serverModules": [
     "proxmox"
@@ -76,6 +79,14 @@
       "required": false,
       "description": "The disk format on a file storage: raw, qcow2 or vmdk. Empty keeps the platform default.",
       "placeholder": "qcow2"
+    },
+    {
+      "key": "backup_storage",
+      "label": "Backup storage",
+      "type": "text",
+      "required": false,
+      "description": "The storage id the backups of the servers are made on and read from. Without it every backup operation is refused. The storage must allow backups and be available on the nodes of the servers.",
+      "placeholder": "backups"
     }
   ]
 }

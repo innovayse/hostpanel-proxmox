@@ -31,6 +31,18 @@ internal static class ProxmoxMarkKeys
     /// <summary>The word of the rebuild intent in a key.</summary>
     private const string RebuildWord = "rebuild";
 
+    /// <summary>The word of a pending restore in a key.</summary>
+    private const string RestoreWord = "restore";
+
+    /// <summary>The word of a pending backup in a key.</summary>
+    private const string BackupWord = "backup";
+
+    /// <summary>The word of a backup that ended and is not listed yet in a key.</summary>
+    private const string BackupSettledWord = "backupsettled";
+
+    /// <summary>The word of a restore that is about to start in a key.</summary>
+    private const string RestoreIntentWord = "restoring";
+
     /// <summary>Builds the key that holds one mark of one machine.</summary>
     /// <param name="serverId">The host's id of the server the cluster is saved as.</param>
     /// <param name="vmid">The id of the machine.</param>
@@ -58,6 +70,40 @@ internal static class ProxmoxMarkKeys
     public static string ForRebuild(int serverId, int vmid)
     {
         return Machine(serverId, vmid) + RebuildWord;
+    }
+
+    /// <summary>
+    /// Builds the key that holds the intent of a restore of one machine: the id of the snapshot or backup it is about
+    /// to be returned to. The key is present from before the restore is asked of the platform until the platform's
+    /// answer, the task, has been recorded, so a lost answer leaves a trace that a restore may be running.
+    /// </summary>
+    /// <param name="serverId">The host's id of the server the cluster is saved as.</param>
+    /// <param name="vmid">The id of the machine.</param>
+    /// <returns>The key.</returns>
+    public static string ForRestoreIntent(int serverId, int vmid)
+    {
+        return Machine(serverId, vmid) + RestoreIntentWord;
+    }
+
+    /// <summary>
+    /// Builds the key that holds the background task of one kind that the plugin started for one machine: the task and
+    /// the name of what it works on. The key is present from the start of the task until the plugin has seen it end.
+    /// </summary>
+    /// <param name="serverId">The host's id of the server the cluster is saved as.</param>
+    /// <param name="vmid">The id of the machine.</param>
+    /// <param name="kind">The kind of work.</param>
+    /// <returns>The key.</returns>
+    /// <exception cref="InvalidOperationException">The kind is a value this code does not handle.</exception>
+    public static string ForPending(int serverId, int vmid, ProxmoxPendingKind kind)
+    {
+        var word = kind switch
+        {
+            ProxmoxPendingKind.Restore => RestoreWord,
+            ProxmoxPendingKind.Backup => BackupWord,
+            ProxmoxPendingKind.BackupSettled => BackupSettledWord,
+            _ => throw new InvalidOperationException("The kind of work is a value this code does not handle."),
+        };
+        return Machine(serverId, vmid) + word;
     }
 
     /// <summary>Builds the start of the keys of one machine.</summary>
