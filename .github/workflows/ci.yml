@@ -57,7 +57,7 @@ jobs:
           cp "$PROJECT_DIR/plugin.json" dist/proxmox/
           cp CHANGELOG.md dist/proxmox/
           mkdir -p dist/proxmox/assets
-          cp "$PROJECT_DIR/assets/icon.svg" dist/proxmox/assets/
+          cp "$PROJECT_DIR/assets/icon.png" dist/proxmox/assets/
           mkdir -p dist/proxmox/screenshots
           cp screenshots/*.webp dist/proxmox/screenshots/
           count=$(find dist/proxmox -type f | wc -l)

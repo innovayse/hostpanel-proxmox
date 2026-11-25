@@ -296,10 +296,7 @@ logo comes from the official logo pack of the Proxmox media kit
   (`proxmox-full-lockup-inverted-color.svg`). Paths, colours, transforms and viewBox are unchanged, and a test pins
   them with a hash. Only `role="img"` was added, and the editor metadata (Inkscape and Sodipodi data, export paths,
   colour profile reference) was removed.
-- `src/Innovayse.Hostpanel.Plugins.Proxmox/assets/icon.svg` is the official stacked logo
-  (`proxmox-logo-stacked-color.svg`). Paths, colours, transforms and viewBox are unchanged, and a test pins them with a
-  hash. Only `role="img"` and a `<title>` were added, and the editor metadata was removed. The kit has no separate file
-  of the brandmark alone, so the stacked logo is the icon. The guideline gives 400 pixels of width as the screen
-  minimum for it, which a small icon in the host is below.
+- `src/Innovayse.Hostpanel.Plugins.Proxmox/assets/icon.png` is the official square Proxmox app icon (the brandmark on
+  white), unaltered. A test checks that it is a square PNG.
 - The cover and the screenshots show the full lockup on black, which the brand guideline lists as a preferred
   background, with the artwork of the official file inlined and the editor's own data left out.
