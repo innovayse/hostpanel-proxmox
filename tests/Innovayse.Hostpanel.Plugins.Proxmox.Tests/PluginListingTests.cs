@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -32,10 +33,11 @@ public sealed partial class PluginListingTests
     /// </summary>
     private const string LockupArtworkHash = "4bd962a77eecae437dffb1139c1ae9b3eb852e930a705ce5c731d234c4594659";
 
-    /// <summary>
-    /// The SHA-256 of the artwork of the official stacked logo, as <see cref="ArtworkHash"/> reads it.
-    /// </summary>
-    private const string StackedArtworkHash = "39f505d25b6ca752fa98c02430d714c0f5455ca3771338cdedf9c7252953a756";
+    /// <summary>The smallest side, in pixels, the official app icon may have.</summary>
+    private const int MinIconSide = 32;
+
+    /// <summary>The eight bytes every PNG file starts with.</summary>
+    private static readonly byte[] PngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
     /// <summary>The separator between two attribute values in the text that is hashed.</summary>
     private const char ArtworkSeparator = (char)10;
@@ -135,22 +137,32 @@ public sealed partial class PluginListingTests
     }
 
     /// <summary>
-    /// The icon the manifest names exists, is an SVG and carries a title, so the marketplace and the host can show it.
+    /// The icon the manifest names is the brand's official square app icon: a PNG (by its signature) whose width
+    /// equals its height and is at least <see cref="MinIconSide"/> pixels, so the marketplace and the host can show it
+    /// at small sizes and on dark backgrounds.
     /// </summary>
     [Fact]
-    public void Icon_ExistsAsATitledSvg()
+    public void Icon_IsTheOfficialSquarePng()
     {
+        using var manifest = RepositoryFiles.ReadManifest();
+        Assert.Equal("assets/icon.png", manifest.RootElement.GetProperty("icon").GetString());
+
         var path = Path.Combine(
             RepositoryFiles.Root(),
             "src",
             "Innovayse.Hostpanel.Plugins.Proxmox",
             "assets",
-            "icon.svg");
+            "icon.png");
 
         Assert.True(File.Exists(path));
-        var text = File.ReadAllText(path);
-        Assert.Contains("<svg", text, StringComparison.Ordinal);
-        Assert.Contains("<title>Proxmox</title>", text, StringComparison.Ordinal);
+        var bytes = File.ReadAllBytes(path);
+        Assert.Equal(PngSignature, bytes.Take(PngSignature.Length));
+
+        // The IHDR chunk follows the 8-byte signature and the 8-byte chunk header; width then height, big endian.
+        var width = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(16, 4));
+        var height = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(20, 4));
+        Assert.Equal(width, height);
+        Assert.True(width >= MinIconSide);
     }
 
     /// <summary>
@@ -165,18 +177,5 @@ public sealed partial class PluginListingTests
 
         Assert.Equal(LockupArtworkHash, ArtworkHash(text));
         Assert.Contains("role=\"img\"", text, StringComparison.Ordinal);
-    }
-
-    /// <summary>
-    /// The icon is the official stacked logo: its path data, colours, transforms and viewBox hash to the value of the
-    /// official file.
-    /// </summary>
-    [Fact]
-    public void Icon_HasTheOfficialArtwork()
-    {
-        var text = File.ReadAllText(
-            Path.Combine(RepositoryFiles.Root(), "src", "Innovayse.Hostpanel.Plugins.Proxmox", "assets", "icon.svg"));
-
-        Assert.Equal(StackedArtworkHash, ArtworkHash(text));
     }
 }
