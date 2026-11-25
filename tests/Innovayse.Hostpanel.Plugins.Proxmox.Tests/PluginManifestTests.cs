@@ -159,13 +159,13 @@ public sealed class PluginManifestTests
 
     /// <summary>
     /// The plugin builds the address of a server with the SDK's address helper and implements the snapshot, backup and
-    /// firewall interfaces, which need SDK 3.11.0 and so a host of 0.8.0 or later. On an older host the call fails with
+    /// firewall interfaces, which need SDK 3.11.0 and so a host of 0.9.0 or later. On an older host the call fails with
     /// a missing method error.
     /// </summary>
     [Fact]
     public void Manifest_MinHostVersion_IsTheFirstHostThatShipsTheSdkMembersTheCodeCalls()
     {
-        Assert.Equal("0.8.0", Load().MinHostVersion);
+        Assert.Equal("0.9.0", Load().MinHostVersion);
     }
 
     /// <summary>The manifest version equals the assembly version, so a release cannot ship a stale manifest.</summary>
