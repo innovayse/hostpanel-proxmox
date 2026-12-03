@@ -344,8 +344,8 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase,
         VirtualServerCatalogContext context,
         CancellationToken ct)
     {
-        // The plans are the operator's own setting, so the platform is not called; a malformed setting throws.
-        var plans = ProxmoxPlanCatalogue.Parse(PlansText())
+        // The plans are the operator's own setting, on the server or in the plugin, so the platform is not called; a malformed setting throws.
+        var plans = ProxmoxPlanCatalogue.Parse(PlansText(context.Server))
             .Plans
             .Select(plan => new VirtualServerPlan(plan.Name, plan.Cores, plan.MemoryBytes, plan.DiskBytes))
             .ToList();
@@ -468,28 +468,53 @@ public sealed class ProxmoxVirtualServerProvider : ProvisioningProviderBase,
 
         var timing = _timing ?? ProxmoxTiming.FromSetting(GetConfig(ProxmoxConfigKeys.TaskTimeoutSeconds));
         var placement = new ProxmoxPlacementSettings(
-            GetConfig(ProxmoxConfigKeys.CloneStorage),
-            GetConfig(ProxmoxConfigKeys.ClonePool),
-            GetConfig(ProxmoxConfigKeys.CloneTargetNode),
-            GetConfig(ProxmoxConfigKeys.CloneFormat));
+            SettingOf(server, ProxmoxConfigKeys.CloneStorage),
+            SettingOf(server, ProxmoxConfigKeys.ClonePool),
+            SettingOf(server, ProxmoxConfigKeys.CloneTargetNode),
+            SettingOf(server, ProxmoxConfigKeys.CloneFormat));
+        var network = new ProxmoxNetworkSettings(
+            server.Settings.Get(ProxmoxConfigKeys.NetworkBridge),
+            server.Settings.Get(ProxmoxConfigKeys.NetworkVlan),
+            server.Settings.Get(ProxmoxConfigKeys.NetworkFirewall),
+            server.Settings.Get(ProxmoxConfigKeys.NetworkIpv4),
+            server.Settings.Get(ProxmoxConfigKeys.NetworkIpv6),
+            server.Settings.Get(ProxmoxConfigKeys.NetworkNameserver),
+            server.Settings.Get(ProxmoxConfigKeys.NetworkSearchDomain));
         var marks = new ProxmoxMarkStore(_store, server.ServerId);
         var installation = await _installation.IdAsync(ct);
         return new ProxmoxSession(
             api,
             marks,
             installation,
-            PlansText(),
+            PlansText(server),
             placement,
-            GetConfig(ProxmoxConfigKeys.BackupStorage),
+            network,
+            SettingOf(server, ProxmoxConfigKeys.BackupStorage),
             _time,
             timing,
             Logger);
     }
 
-    /// <summary>Reads the plans setting.</summary>
+    /// <summary>
+    /// Reads the plans of a server: the plans saved on the server itself, or the plugin's own plans when the server has
+    /// none.
+    /// </summary>
+    /// <param name="server">The server the host saved.</param>
     /// <returns>The saved text, or <see langword="null"/> when none is saved.</returns>
-    private string? PlansText()
+    private string? PlansText(PanelServerConnection server)
     {
-        return GetConfig(ProxmoxConfigKeys.Plans);
+        return SettingOf(server, ProxmoxConfigKeys.Plans);
+    }
+
+    /// <summary>
+    /// Reads a setting that a server can set for itself: the value saved on the server wins, and the plugin-wide
+    /// setting of the same name is the default for every server that has none.
+    /// </summary>
+    /// <param name="server">The server the host saved.</param>
+    /// <param name="key">The key of the setting.</param>
+    /// <returns>The saved text, or <see langword="null"/> when none is saved.</returns>
+    private string? SettingOf(PanelServerConnection server, string key)
+    {
+        return server.Settings.Get(key) ?? GetConfig(key);
     }
 }

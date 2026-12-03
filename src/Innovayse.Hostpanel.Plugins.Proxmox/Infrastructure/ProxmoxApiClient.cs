@@ -95,14 +95,18 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
         var reply = await SendAsync(Get(ProxmoxOperations.GetConfig, ProxmoxPaths.Config(node, vmid)), ct);
         var wire = reply.Object
             ?? throw Malformed(ProxmoxOperations.GetConfig, reply.Status, ProxmoxProblems.NoConfiguration);
+        var bootDisk = ProxmoxBootDisk.Find(wire.Fields);
         return new ProxmoxVmConfig(
             wire.Text(ProxmoxFields.Description),
             !string.IsNullOrEmpty(wire.Text(ProxmoxFields.Lock)),
             wire.Text(ProxmoxFields.Tags),
             wire.Integer(ProxmoxFields.Cores),
             wire.Integer(ProxmoxFields.Memory),
-            ProxmoxBootDisk.Find(wire.Fields),
-            wire.Text(ProxmoxFields.Net0));
+            bootDisk,
+            wire.Text(ProxmoxFields.Net0),
+            bootDisk is null ? null : wire.Text(bootDisk.Key),
+            wire.Integer(ProxmoxFields.CpuLimit),
+            wire.Integer(ProxmoxFields.CpuUnits));
     }
 
     /// <inheritdoc/>
@@ -116,6 +120,36 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
             wire.Long(ProxmoxFields.Mem),
             wire.Long(ProxmoxFields.MaxMem),
             wire.Long(ProxmoxFields.MaxDisk));
+    }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<ProxmoxTrafficSample>> GetTrafficAsync(
+        string node,
+        int vmid,
+        CancellationToken ct)
+    {
+        var call = Get(
+            ProxmoxOperations.GetTraffic,
+            ProxmoxPaths.History(node, vmid),
+            Pair(ProxmoxFields.Timeframe, ProxmoxFields.TimeframeMonth),
+            Pair(ProxmoxFields.ConsolidationFunction, ProxmoxFields.Average));
+        var reply = await SendAsync(call, ct);
+        var samples = new List<ProxmoxTrafficSample>();
+        foreach (var item in reply.Items)
+        {
+            if (item.Long(ProxmoxFields.SampleTime) is not { } time)
+            {
+                continue;
+            }
+
+            var received = item.Number(ProxmoxFields.NetIn);
+            var sent = item.Number(ProxmoxFields.NetOut);
+            samples.Add(new ProxmoxTrafficSample(
+                time,
+                received is null && sent is null ? null : (received ?? 0) + (sent ?? 0)));
+        }
+
+        return samples;
     }
 
     /// <inheritdoc/>
@@ -190,6 +224,36 @@ internal sealed class ProxmoxApiClient : IProxmoxApi
         if (change.Net0 is not null)
         {
             arguments.Add(Pair(ProxmoxFields.Net0, change.Net0));
+        }
+
+        if (change.CpuLimit is { } cpuLimit)
+        {
+            arguments.Add(Pair(ProxmoxFields.CpuLimit, cpuLimit.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        if (change.CpuUnits is { } cpuUnits)
+        {
+            arguments.Add(Pair(ProxmoxFields.CpuUnits, cpuUnits.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        if (change.DiskKey is not null && change.DiskSpec is not null)
+        {
+            arguments.Add(Pair(change.DiskKey, change.DiskSpec));
+        }
+
+        if (change.IpConfig is not null)
+        {
+            arguments.Add(Pair(ProxmoxFields.IpConfig0, change.IpConfig));
+        }
+
+        if (change.Nameserver is not null)
+        {
+            arguments.Add(Pair(ProxmoxFields.Nameserver, change.Nameserver));
+        }
+
+        if (change.SearchDomain is not null)
+        {
+            arguments.Add(Pair(ProxmoxFields.SearchDomain, change.SearchDomain));
         }
 
         await SendAsync(

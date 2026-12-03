@@ -17,6 +17,11 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 /// <param name="Net0">
 /// The configuration text of the first network interface, or <see langword="null"/> when the machine has none.
 /// </param>
+/// <param name="BootDiskSpec">
+/// The configuration text of the boot disk, or <see langword="null"/> when there is no boot disk.
+/// </param>
+/// <param name="CpuLimit">The processor time cap, in whole processors, or <see langword="null"/> when none is set.</param>
+/// <param name="CpuUnits">The processor weight, or <see langword="null"/> when none is set.</param>
 internal sealed record ProxmoxVmConfig(
     string? Description,
     bool IsLocked,
@@ -24,4 +29,7 @@ internal sealed record ProxmoxVmConfig(
     int? Cores,
     int? MemoryMiB,
     ProxmoxDisk? BootDisk,
-    string? Net0);
+    string? Net0,
+    string? BootDiskSpec = null,
+    int? CpuLimit = null,
+    int? CpuUnits = null);

@@ -66,6 +66,12 @@ internal sealed class ProxmoxChangeTracker : IProxmoxApi
     }
 
     /// <inheritdoc/>
+    public Task<IReadOnlyList<ProxmoxTrafficSample>> GetTrafficAsync(string node, int vmid, CancellationToken ct)
+    {
+        return _api.GetTrafficAsync(node, vmid, ct);
+    }
+
+    /// <inheritdoc/>
     public Task<int> NextIdAsync(CancellationToken ct)
     {
         return _api.NextIdAsync(ct);

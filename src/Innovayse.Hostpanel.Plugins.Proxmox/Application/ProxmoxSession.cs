@@ -21,6 +21,7 @@ internal sealed class ProxmoxSession
     /// <param name="installation">The identity of this installation.</param>
     /// <param name="plansText">The text of the plans setting, or <see langword="null"/> when none is saved.</param>
     /// <param name="placement">The placement settings of a clone, as the operator saved them.</param>
+    /// <param name="network">The network settings of the server, as the operator saved them.</param>
     /// <param name="backupStorageText">
     /// The text of the backup storage setting, or <see langword="null"/> when none is saved.
     /// </param>
@@ -33,6 +34,7 @@ internal sealed class ProxmoxSession
         string installation,
         string? plansText,
         ProxmoxPlacementSettings placement,
+        ProxmoxNetworkSettings network,
         string? backupStorageText,
         TimeProvider time,
         ProxmoxTiming timing,
@@ -54,6 +56,7 @@ internal sealed class ProxmoxSession
             installation,
             plansText,
             placement,
+            network,
             logger);
         var restorer = new ProxmoxRestorer(_changes, marks, waiter, Power);
         Snapshots = new ProxmoxSnapshots(_changes, waiter, inventory, restorer, logger);

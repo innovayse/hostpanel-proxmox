@@ -7,8 +7,12 @@ namespace Innovayse.Hostpanel.Plugins.Proxmox.Domain;
 /// <param name="Cores">The number of virtual processors.</param>
 /// <param name="MemoryMiB">The memory in MiB.</param>
 /// <param name="DiskGiB">The size of the boot disk in GiB.</param>
-internal sealed record ProxmoxPlan(string Name, int Cores, int MemoryMiB, int DiskGiB)
+/// <param name="Limits">The optional limits of the plan, none when the plan line names none.</param>
+internal sealed record ProxmoxPlan(string Name, int Cores, int MemoryMiB, int DiskGiB, ProxmoxPlanLimits? Limits = null)
 {
+    /// <summary>Gets the limits of the plan; <see cref="ProxmoxPlanLimits.None"/> when the plan names none.</summary>
+    public ProxmoxPlanLimits EffectiveLimits => Limits ?? ProxmoxPlanLimits.None;
+
     /// <summary>Gets the memory in bytes.</summary>
     public long MemoryBytes => MemoryMiB * ProxmoxSizes.BytesPerMiB;
 

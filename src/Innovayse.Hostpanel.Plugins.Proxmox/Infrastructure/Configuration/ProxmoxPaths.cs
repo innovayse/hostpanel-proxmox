@@ -57,6 +57,9 @@ internal static class ProxmoxPaths
     /// <summary>The end of the path of a snapshot rollback.</summary>
     private const string RollbackSuffix = "/rollback";
 
+    /// <summary>The end of the path of the history of a machine's figures.</summary>
+    private const string HistorySuffix = "/rrddata";
+
     /// <summary>The end of the path of the backup of a node.</summary>
     private const string VzDumpSuffix = "/vzdump";
 
@@ -97,6 +100,15 @@ internal static class ProxmoxPaths
     public static string Status(string node, int vmid)
     {
         return Machine(node, vmid) + StatusSuffix;
+    }
+
+    /// <summary>Builds the path of a machine's history of figures.</summary>
+    /// <param name="node">The node the machine is on.</param>
+    /// <param name="vmid">The id of the machine.</param>
+    /// <returns>The path.</returns>
+    public static string History(string node, int vmid)
+    {
+        return Machine(node, vmid) + HistorySuffix;
     }
 
     /// <summary>Builds the path that clones a machine or template.</summary>

@@ -60,6 +60,12 @@ internal sealed class ProxmoxLifecycle
     /// </summary>
     private readonly ProxmoxPlacementSettings _placement;
 
+    /// <summary>
+    /// The network settings as text, read when a machine is made or rebuilt, so a mistake in them only stops that work
+    /// and never a start, a stop or a read.
+    /// </summary>
+    private readonly ProxmoxNetworkSettings _network;
+
     /// <summary>Structured logger; it receives ids and never a name, a password or a platform sentence.</summary>
     private readonly ILogger _logger;
 
@@ -73,6 +79,7 @@ internal sealed class ProxmoxLifecycle
     /// <param name="installation">The identity of this installation.</param>
     /// <param name="plansText">The text of the plans setting, or <see langword="null"/> when none is saved.</param>
     /// <param name="placement">The placement settings of a clone, as the operator saved them.</param>
+    /// <param name="network">The network settings of the server, as the operator saved them.</param>
     /// <param name="logger">Structured logger.</param>
     public ProxmoxLifecycle(
         IProxmoxApi api,
@@ -84,6 +91,7 @@ internal sealed class ProxmoxLifecycle
         string installation,
         string? plansText,
         ProxmoxPlacementSettings placement,
+        ProxmoxNetworkSettings network,
         ILogger logger)
     {
         _api = api;
@@ -95,6 +103,7 @@ internal sealed class ProxmoxLifecycle
         _installation = installation;
         _plansText = plansText;
         _placement = placement;
+        _network = network;
         _logger = logger;
     }
 
@@ -158,6 +167,7 @@ internal sealed class ProxmoxLifecycle
         }
 
         var placement = _placement.WithOptions(context.ProductOptions).Read();
+        var provisioning = new ProxmoxProvisioning(plan.Sizing, plan.EffectiveLimits, _network.Read());
         var vmid = await _api.NextIdAsync(ct);
         var order = new ProxmoxCloneOrder(
             vmid,
@@ -169,7 +179,7 @@ internal sealed class ProxmoxLifecycle
         await FinishAsync(
             placement.NodeOf(template.Node),
             vmid,
-            plan.Sizing,
+            provisioning,
             context.RootPassword,
             context.SshPublicKey,
             ct);
@@ -250,10 +260,11 @@ internal sealed class ProxmoxLifecycle
         {
             // An earlier rebuild cloned this machine and stopped before it was complete: it is carried on and never
             // deleted again, since the size it must get is the one the intent records.
+            var provisioning = ProvisioningFor(intent.Sizing);
             await GuardRebuildAsync(
                 vmid,
                 context.Service.ServiceId,
-                () => FinishAsync(server.Vm.Node, vmid, intent.Sizing, context.RootPassword, null, ct));
+                () => FinishAsync(server.Vm.Node, vmid, provisioning, context.RootPassword, null, ct));
         }
         else if (template is null)
         {
@@ -310,7 +321,8 @@ internal sealed class ProxmoxLifecycle
         var boot = BootDiskOf(server.Config);
         var growDisk = boot.SizeBytes < plan.DiskBytes;
         var resizeMachine = server.Config.Cores != plan.Cores || server.Config.MemoryMiB != plan.MemoryMiB;
-        if (!growDisk && !resizeMachine && !server.IsRestartPending)
+        var limitChange = LimitChange(server.Config, plan.EffectiveLimits, ProxmoxNetwork.None);
+        if (!growDisk && !resizeMachine && limitChange.IsEmpty && !server.IsRestartPending)
         {
             return PanelActionResult.AlreadyDone();
         }
@@ -325,9 +337,11 @@ internal sealed class ProxmoxLifecycle
                 ct);
         }
 
-        if (resizeMachine)
+        if (resizeMachine || !limitChange.IsEmpty)
         {
-            var change = new ProxmoxConfigChange(Cores: plan.Cores, MemoryMiB: plan.MemoryMiB);
+            var change = resizeMachine
+                ? limitChange with { Cores = plan.Cores, MemoryMiB = plan.MemoryMiB }
+                : limitChange;
             await ChangeWhileStoppedAsync(server, change, ct);
         }
         else if (server.IsRestartPending)
@@ -453,6 +467,7 @@ internal sealed class ProxmoxLifecycle
 
         // Read before anything is deleted: a mistake in the settings must never stop a rebuild half way.
         var placement = _placement.Read();
+        var provisioning = ProvisioningFor(intent.Sizing);
         await _power.EnsureStoppedAsync(server.Vm, ct);
 
         // Recorded before the delete, so a retry that finds the machine gone or half made always has what it needs.
@@ -463,7 +478,7 @@ internal sealed class ProxmoxLifecycle
             async () =>
             {
                 await DeleteAsync(server.Vm, ct);
-                await CloneAndFinishAsync(template, server.Vm.Vmid, intent, placement, context, ct);
+                await CloneAndFinishAsync(template, server.Vm.Vmid, intent, provisioning, placement, context, ct);
             });
     }
 
@@ -494,10 +509,11 @@ internal sealed class ProxmoxLifecycle
         }
 
         var placement = _placement.Read();
+        var provisioning = ProvisioningFor(intent.Sizing);
         await GuardRebuildAsync(
             vmid,
             context.Service.ServiceId,
-            () => CloneAndFinishAsync(template, vmid, intent, placement, context, ct));
+            () => CloneAndFinishAsync(template, vmid, intent, provisioning, placement, context, ct));
         return await RebuiltAsync(vmid, context.Service.ServiceId, ct);
     }
 
@@ -508,6 +524,7 @@ internal sealed class ProxmoxLifecycle
     /// <param name="template">The template to clone.</param>
     /// <param name="vmid">The id the new machine gets.</param>
     /// <param name="intent">The size and the name the new machine gets.</param>
+    /// <param name="provisioning">What the new machine is finished with.</param>
     /// <param name="placement">Where the clone goes.</param>
     /// <param name="context">The rebuild.</param>
     /// <param name="ct">Cancellation token.</param>
@@ -519,6 +536,7 @@ internal sealed class ProxmoxLifecycle
         ProxmoxVm template,
         int vmid,
         ProxmoxRebuildIntent intent,
+        ProxmoxProvisioning provisioning,
         ProxmoxPlacement placement,
         VirtualServerRebuildContext context,
         CancellationToken ct)
@@ -530,7 +548,7 @@ internal sealed class ProxmoxLifecycle
         await FinishAsync(
             placement.NodeOf(template.Node),
             vmid,
-            intent.Sizing,
+            provisioning,
             context.RootPassword,
             null,
             ct);
@@ -613,10 +631,11 @@ internal sealed class ProxmoxLifecycle
                 return ValueResult<VirtualServerInstance, PanelRefusalReason>.Refused(reason);
             }
 
+            var provisioning = new ProxmoxProvisioning(plan.Sizing, plan.EffectiveLimits, _network.Read());
             await FinishAsync(
                 server.Vm.Node,
                 server.Vm.Vmid,
-                plan.Sizing,
+                provisioning,
                 context.RootPassword,
                 context.SshPublicKey,
                 ct);
@@ -632,7 +651,7 @@ internal sealed class ProxmoxLifecycle
     /// </summary>
     /// <param name="node">The node the machine is on.</param>
     /// <param name="vmid">The id of the machine.</param>
-    /// <param name="sizing">The size the machine gets.</param>
+    /// <param name="provisioning">The size, the plan limits and the network the machine gets.</param>
     /// <param name="password">The root password. Secret.</param>
     /// <param name="sshPublicKey">The public key to authorize, or <see langword="null"/> for none.</param>
     /// <param name="ct">Cancellation token.</param>
@@ -647,11 +666,12 @@ internal sealed class ProxmoxLifecycle
     private async Task FinishAsync(
         string node,
         int vmid,
-        ProxmoxSizing sizing,
+        ProxmoxProvisioning provisioning,
         string password,
         string? sshPublicKey,
         CancellationToken ct)
     {
+        var sizing = provisioning.Sizing;
         var config = await _waiter.WaitForUnlockAsync(node, vmid, ct);
         var boot = BootDiskOf(config);
         if (boot.SizeBytes < sizing.DiskBytes)
@@ -659,18 +679,64 @@ internal sealed class ProxmoxLifecycle
             await _api.ResizeDiskAsync(node, vmid, boot.Key, ProxmoxSizes.ToGiBCeiling(sizing.DiskBytes), ct);
         }
 
-        await _api.ChangeConfigAsync(
-            node,
-            vmid,
-            new ProxmoxConfigChange(
-                Cores: sizing.Cores,
-                MemoryMiB: sizing.MemoryMiB,
-                CloudInitUser: RootUser,
-                CloudInitPassword: password,
-                SshPublicKey: sshPublicKey),
-            ct);
+        var change = LimitChange(config, provisioning.Limits, provisioning.Network) with
+        {
+            Cores = sizing.Cores,
+            MemoryMiB = sizing.MemoryMiB,
+            CloudInitUser = RootUser,
+            CloudInitPassword = password,
+            SshPublicKey = sshPublicKey,
+        };
+        await _api.ChangeConfigAsync(node, vmid, change, ct);
         await _power.EnsureRunningAsync(node, vmid, ct);
         await _tags.AddAsync(node, vmid, config.Tags, ProxmoxMarkers.ManagedTag(_installation), ct);
+    }
+
+    /// <summary>
+    /// Works out what a rebuilt machine is finished with: the size the old machine had, the limits of the plan that size
+    /// is, and the network of the server. A size that fits no plan, or more than one, gets no limits, because the plugin
+    /// never guesses which plan a machine is on.
+    /// </summary>
+    /// <param name="sizing">The size the machine had.</param>
+    /// <returns>What the new machine is finished with.</returns>
+    /// <exception cref="ProxmoxSettingException">The plans or the network setting is malformed.</exception>
+    private ProxmoxProvisioning ProvisioningFor(ProxmoxSizing sizing)
+    {
+        var plan = ProxmoxPlanCatalogue.Parse(_plansText)
+            .MatchPlan(sizing.Cores, sizing.MemoryMiB * ProxmoxSizes.BytesPerMiB, sizing.DiskBytes);
+        return new ProxmoxProvisioning(sizing, plan?.EffectiveLimits ?? ProxmoxPlanLimits.None, _network.Read());
+    }
+
+    /// <summary>
+    /// Works out the configuration change that brings a machine to the limits of a plan and to the network of its
+    /// server: only what differs from the machine's configuration is in it, so a machine that is there already gets an
+    /// empty change. A limit the plan does not name, and a network member the operator did not set, are not touched.
+    /// A template without a network interface or a boot disk spec has nothing to set them on, and they are left out.
+    /// </summary>
+    /// <param name="config">The machine's configuration.</param>
+    /// <param name="limits">The limits of the plan.</param>
+    /// <param name="network">The network of the server; <see cref="ProxmoxNetwork.None"/> for none.</param>
+    /// <returns>The change; empty when the machine has all of it.</returns>
+    private static ProxmoxConfigChange LimitChange(
+        ProxmoxVmConfig config,
+        ProxmoxPlanLimits limits,
+        ProxmoxNetwork network)
+    {
+        var net = config.Net0 is { } current ? ProxmoxNetworkInterface.With(current, network, limits.NetRateMBps) : null;
+        var disk = config.BootDiskSpec is { } spec ? ProxmoxDiskLimits.With(spec, limits) : null;
+        return new ProxmoxConfigChange(
+            CpuLimit: limits.CpuLimit is { } cpuLimit && cpuLimit != config.CpuLimit ? cpuLimit : null,
+            CpuUnits: limits.CpuUnits is { } cpuUnits && cpuUnits != config.CpuUnits ? cpuUnits : null,
+            Net0: net is not null && !string.Equals(net, config.Net0, StringComparison.Ordinal) ? net : null,
+            DiskKey: disk is not null && !string.Equals(disk, config.BootDiskSpec, StringComparison.Ordinal)
+                ? config.BootDisk?.Key
+                : null,
+            DiskSpec: disk is not null && !string.Equals(disk, config.BootDiskSpec, StringComparison.Ordinal)
+                ? disk
+                : null,
+            IpConfig: network.IpConfig,
+            Nameserver: network.Nameserver,
+            SearchDomain: network.SearchDomain);
     }
 
     /// <summary>

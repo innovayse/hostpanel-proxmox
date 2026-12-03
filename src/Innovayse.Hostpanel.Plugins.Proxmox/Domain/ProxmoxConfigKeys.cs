@@ -27,4 +27,25 @@ internal static class ProxmoxConfigKeys
     /// The storage the backups of the machines are made on and read from; without it the backup operations are refused.
     /// </summary>
     public const string BackupStorage = "backup_storage";
+
+    /// <summary>The server setting that names the bridge of the first network interface.</summary>
+    public const string NetworkBridge = "network_bridge";
+
+    /// <summary>The server setting that names the VLAN tag of the first network interface.</summary>
+    public const string NetworkVlan = "network_vlan";
+
+    /// <summary>The server setting that switches the firewall of the first network interface on or off.</summary>
+    public const string NetworkFirewall = "network_firewall";
+
+    /// <summary>The server setting that says how a machine gets its IPv4 address.</summary>
+    public const string NetworkIpv4 = "network_ipv4";
+
+    /// <summary>The server setting that says how a machine gets its IPv6 address.</summary>
+    public const string NetworkIpv6 = "network_ipv6";
+
+    /// <summary>The server setting that names the name servers of a machine.</summary>
+    public const string NetworkNameserver = "network_nameserver";
+
+    /// <summary>The server setting that names the search domain of a machine.</summary>
+    public const string NetworkSearchDomain = "network_searchdomain";
 }
