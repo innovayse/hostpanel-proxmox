@@ -39,9 +39,6 @@ internal interface IProxmoxApi
     /// <returns>The figures.</returns>
     Task<ProxmoxVmStatus> GetStatusAsync(string node, int vmid, CancellationToken ct);
 
-    /// <summary>Asks the platform for the next machine id that is free in the cluster.</summary>
-    /// <param name="ct">Cancellation token.</param>
-    /// <returns>The id.</returns>
     /// <summary>Reads the history of the network traffic of a machine over the last month.</summary>
     /// <param name="node">The node the machine is on.</param>
     /// <param name="vmid">The id of the machine.</param>
@@ -49,6 +46,9 @@ internal interface IProxmoxApi
     /// <returns>The samples of the history, empty when the platform holds none.</returns>
     Task<IReadOnlyList<ProxmoxTrafficSample>> GetTrafficAsync(string node, int vmid, CancellationToken ct);
 
+    /// <summary>Asks the platform for the next machine id that is free in the cluster.</summary>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The id.</returns>
     Task<int> NextIdAsync(CancellationToken ct);
 
     /// <summary>Starts a full clone of a template.</summary>
