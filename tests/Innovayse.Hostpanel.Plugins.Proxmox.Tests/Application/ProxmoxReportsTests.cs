@@ -60,7 +60,7 @@ public sealed class ProxmoxReportsTests
     [Theory]
     [InlineData(
         "starter, 1, 1024",
-        "Line 1 of the plans setting does not have four parts. Expected: name, cores, memory in MiB, disk in GiB.")]
+        "Line 1 of the plans setting does not have four parts. Expected: name, cores, memory in MiB, disk in GiB, then optional limits as key=value.")]
     [InlineData(
         "ok, 1, 1, 1\n , 1, 1, 1",
         "Line 2 of the plans setting has no name. Expected: name, cores, memory in MiB, disk in GiB.")]

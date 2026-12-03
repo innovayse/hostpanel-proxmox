@@ -154,6 +154,11 @@ internal sealed class ProxmoxReports
         }
 
         var status = await _api.GetStatusAsync(server.Vm.Node, server.Vm.Vmid, ct);
+        var traffic = ProxmoxTraffic.TotalBytes(await _api.GetTrafficAsync(server.Vm.Node, server.Vm.Vmid, ct));
+        var plan = ProxmoxPlanCatalogue.Parse(_plansText).MatchPlan(
+            server.Config.Cores,
+            server.Config.MemoryMiB * ProxmoxSizes.BytesPerMiB,
+            server.Config.BootDisk?.SizeBytes);
         var usage = new VirtualServerUsage(
             PowerStateOf(server, status),
             PercentOf(status.CpuFraction),
@@ -161,8 +166,8 @@ internal sealed class ProxmoxReports
             status.MemoryLimitBytes,
             null,
             status.DiskLimitBytes,
-            null,
-            null,
+            traffic,
+            plan?.EffectiveLimits.TrafficBytes,
             _time.GetUtcNow());
         return ValueResult<VirtualServerUsage, PanelRefusalReason>.Done(usage);
     }

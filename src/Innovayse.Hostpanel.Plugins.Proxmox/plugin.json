@@ -2,18 +2,24 @@
   "manifestVersion": 2,
   "id": "proxmox",
   "name": "Proxmox VE",
-  "version": "1.2.3",
+  "version": "1.3.0",
   "author": "Innovayse",
   "description": "Virtual servers on Proxmox VE: QEMU machines cloned from a template, with power, plan changes, root password, rebuild, snapshots, backups, firewall rules, usage, image and plan lists and server listing.",
   "type": "Provisioning",
   "category": "Hosting / Provisioning",
   "color": "#e57000",
-  "tags": ["hosting", "provisioning", "virtualization", "proxmox", "vps"],
+  "tags": [
+    "hosting",
+    "provisioning",
+    "virtualization",
+    "proxmox",
+    "vps"
+  ],
   "icon": "assets/icon.png",
   "entryPoint": "Innovayse.Hostpanel.Plugins.Proxmox.Application.ProxmoxVirtualServerProvider",
   "sdkVersion": "1.0",
   "license": "Proprietary",
-  "minHostVersion": "0.10.0",
+  "minHostVersion": "0.12.0",
   "permissions": [],
   "documentationUrl": "https://github.com/innovayse/hostpanel-proxmox#readme",
   "supportUrl": "https://github.com/innovayse/hostpanel-proxmox/issues",
@@ -35,7 +41,7 @@
       "label": "Plans",
       "type": "textarea",
       "required": true,
-      "description": "One plan per line: name, CPU cores, memory in MiB, disk in GiB, separated by commas. The name is what a product selects.",
+      "description": "One plan per line: name, CPU cores, memory in MiB, disk in GiB, separated by commas, then optional limits as key=value: cpulimit, cpuunits, rate (MB/s of the first interface), mbps and iops (of the boot disk) and traffic (GiB, reported as the bandwidth limit). The name is what a product selects. A server can have its own plans.",
       "placeholder": "starter, 1, 1024, 20"
     },
     {
@@ -87,6 +93,143 @@
       "required": false,
       "description": "The storage id the backups of the servers are made on and read from. Without it every backup operation is refused. The storage must allow backups and be available on the nodes of the servers.",
       "placeholder": "backups"
+    }
+  ],
+  "serverSettings": [
+    {
+      "key": "plans",
+      "label": "Plans",
+      "type": "textarea",
+      "required": false,
+      "description": "Overrides the plugin setting of the same name for this server. One plan per line: name, CPU cores, memory in MiB, disk in GiB, separated by commas, then optional limits as key=value: cpulimit, cpuunits, rate (MB/s of the first interface), mbps and iops (of the boot disk) and traffic (GiB, reported as the bandwidth limit). The name is what a product selects. A server can have its own plans.",
+      "placeholder": "starter, 1, 1024, 20"
+    },
+    {
+      "key": "clone_storage",
+      "label": "Clone storage",
+      "type": "text",
+      "required": false,
+      "description": "Overrides the plugin setting of the same name for this server. The storage id the disks of a new server go to. Empty keeps the template storage.",
+      "placeholder": "local-lvm"
+    },
+    {
+      "key": "clone_pool",
+      "label": "Clone pool",
+      "type": "text",
+      "required": false,
+      "description": "Overrides the plugin setting of the same name for this server. The resource pool a new server joins. Empty means no pool.",
+      "placeholder": "customers"
+    },
+    {
+      "key": "clone_target_node",
+      "label": "Clone target node",
+      "type": "text",
+      "required": false,
+      "description": "Overrides the plugin setting of the same name for this server. The node a new server is made on. Empty means the node of the template. The template must be on shared storage to move to another node.",
+      "placeholder": "pve2"
+    },
+    {
+      "key": "clone_format",
+      "label": "Clone disk format",
+      "type": "text",
+      "required": false,
+      "description": "Overrides the plugin setting of the same name for this server. The disk format on a file storage: raw, qcow2 or vmdk. Empty keeps the platform default.",
+      "placeholder": "qcow2"
+    },
+    {
+      "key": "backup_storage",
+      "label": "Backup storage",
+      "type": "text",
+      "required": false,
+      "description": "Overrides the plugin setting of the same name for this server. The storage id the backups of the servers are made on and read from. Without it every backup operation is refused. The storage must allow backups and be available on the nodes of the servers.",
+      "placeholder": "backups"
+    },
+    {
+      "key": "network_bridge",
+      "label": "Network bridge",
+      "type": "text",
+      "required": false,
+      "description": "The bridge the first network interface of a new server is plugged into. Empty keeps the template.",
+      "placeholder": "vmbr0"
+    },
+    {
+      "key": "network_vlan",
+      "label": "Network VLAN",
+      "type": "text",
+      "required": false,
+      "description": "The VLAN tag of the first network interface, from 1 to 4094. Empty keeps the template.",
+      "placeholder": "100"
+    },
+    {
+      "key": "network_firewall",
+      "label": "Network firewall",
+      "type": "select",
+      "required": false,
+      "description": "Whether the first network interface of a new server carries the firewall of the machine. Empty keeps the template.",
+      "options": [
+        {
+          "value": "true",
+          "label": "On"
+        },
+        {
+          "value": "false",
+          "label": "Off"
+        }
+      ]
+    },
+    {
+      "key": "network_ipv4",
+      "label": "IPv4 address",
+      "type": "select",
+      "required": false,
+      "description": "How a new server gets its IPv4 address: from DHCP, or left to the guest. The plugin never assigns an address itself. Empty keeps the template.",
+      "options": [
+        {
+          "value": "dhcp",
+          "label": "DHCP"
+        },
+        {
+          "value": "manual",
+          "label": "Left to the guest"
+        }
+      ]
+    },
+    {
+      "key": "network_ipv6",
+      "label": "IPv6 address",
+      "type": "select",
+      "required": false,
+      "description": "How a new server gets its IPv6 address: from router advertisements, DHCP, or left to the guest. Empty keeps the template.",
+      "options": [
+        {
+          "value": "auto",
+          "label": "Router advertisements"
+        },
+        {
+          "value": "dhcp",
+          "label": "DHCP"
+        },
+        {
+          "value": "manual",
+          "label": "Left to the guest"
+        }
+      ]
+    },
+    {
+      "key": "network_nameserver",
+      "label": "Name servers",
+      "type": "text",
+      "required": false,
+      "description": "One to three IP addresses separated by spaces, given to cloud-init. Empty keeps the template.",
+      "placeholder": "1.1.1.1 9.9.9.9"
+    },
+    {
+      "key": "network_searchdomain",
+      "label": "Search domain",
+      "type": "text",
+      "required": false,
+      "description": "The search domain given to cloud-init. Empty keeps the template.",
+      "placeholder": "example.net"
     }
   ]
 }

@@ -6,6 +6,28 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-03
+
+### Added
+
+- Per server settings (`serverSettings`): `plans`, `clone_storage`, `clone_pool`, `clone_target_node`, `clone_format`
+  and `backup_storage` can be saved on each server and win over the plugin setting of the same name, so plans and
+  storage differ per cluster.
+- Network of a new server, per server: `network_bridge`, `network_vlan`, `network_firewall`, `network_ipv4`,
+  `network_ipv6`, `network_nameserver` and `network_searchdomain` set the first interface and the cloud-init network
+  on a create and a rebuild. Addresses are never assigned by the plugin; only DHCP, router advertisements or none are
+  accepted.
+- Limits per plan, as `key=value` after the four sizes of a plan line: `cpulimit`, `cpuunits`, `rate`, `mbps`, `iops`
+  and `traffic`. They are set on a create, a rebuild and a plan change, and a repeated plan change is `AlreadyApplied`.
+- Traffic in the usage answer: the bandwidth used over the last month from `rrddata`, and the `traffic` of the plan as
+  the bandwidth limit.
+
+### Changed
+
+- The SDK pin moves to 3.19.0 and `minHostVersion` is 0.12.0 (the first host release that ships it).
+- Console, LXC containers, per client users and pools, high availability and history graphs are not offered; the
+  reasons are in the amendment on the issue.
+
 ## [1.2.3] - 2026-11-25
 
 ### Fixed

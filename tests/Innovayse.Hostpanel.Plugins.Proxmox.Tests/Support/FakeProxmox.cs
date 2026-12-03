@@ -419,6 +419,7 @@ internal sealed class FakeProxmox : HttpMessageHandler
             ["config"] when method == HttpMethod.Put => ChangeConfig(machine, request.Form),
             ["resize"] when method == HttpMethod.Put => Resize(machine, request.Form),
             ["status", "current"] when method == HttpMethod.Get => Data(Status(machine)),
+            ["rrddata"] when method == HttpMethod.Get => Data(TrafficHistory(machine)),
             ["clone"] when method == HttpMethod.Post => Clone(machine, request.Form),
             ["status", "start"] when method == HttpMethod.Post => PowerChange(machine, true, "qmstart"),
             ["status", "shutdown"] when method == HttpMethod.Post => PowerChange(machine, false, "qmshutdown"),
@@ -467,6 +468,28 @@ internal sealed class FakeProxmox : HttpMessageHandler
         return items;
     }
 
+    /// <summary>Answers the history of a machine's traffic, leaving out the figures a sample does not have.</summary>
+    /// <param name="machine">The machine.</param>
+    /// <returns>The samples.</returns>
+    private static List<Dictionary<string, object?>> TrafficHistory(FakeMachine machine)
+    {
+        return machine.Traffic.Select(sample =>
+        {
+            var item = new Dictionary<string, object?> { ["time"] = sample.Time };
+            if (sample.In is { } received)
+            {
+                item["netin"] = received;
+            }
+
+            if (sample.Out is { } sent)
+            {
+                item["netout"] = sent;
+            }
+
+            return item;
+        }).ToList();
+    }
+
     /// <summary>
     /// Answers a read of a configuration, lifting the clone lock once it has been seen as often as the test wants.
     /// </summary>
@@ -502,12 +525,23 @@ internal sealed class FakeProxmox : HttpMessageHandler
             ["cores"] = machine.Cores,
             ["memory"] = machine.MemoryMiB,
             ["boot"] = "order=" + machine.BootKey + ";net0",
-            [machine.BootKey] = "local-lvm:vm-" + vmid + "-disk-0,size=" + gib + "G",
+            [machine.BootKey] = "local-lvm:vm-" + vmid + "-disk-0,size=" + gib + "G"
+                + (string.IsNullOrEmpty(machine.DiskExtras) ? string.Empty : "," + machine.DiskExtras),
             ["ide2"] = "none,media=cdrom",
         };
         if (machine.Net0 is not null)
         {
             configuration["net0"] = machine.Net0;
+        }
+
+        if (machine.CpuLimit is { } cpuLimit)
+        {
+            configuration["cpulimit"] = cpuLimit;
+        }
+
+        if (machine.CpuUnits is { } cpuUnits)
+        {
+            configuration["cpuunits"] = cpuUnits;
         }
 
         if (machine.Name is not null)
@@ -642,6 +676,30 @@ internal sealed class FakeProxmox : HttpMessageHandler
                     break;
                 case "net0":
                     machine.Net0 = value;
+                    break;
+                case "cpulimit":
+                    machine.CpuLimit = int.Parse(value, CultureInfo.InvariantCulture);
+                    break;
+                case "cpuunits":
+                    machine.CpuUnits = int.Parse(value, CultureInfo.InvariantCulture);
+                    break;
+                case "ipconfig0":
+                    machine.IpConfig = value;
+                    break;
+                case "nameserver":
+                    machine.Nameserver = value;
+                    break;
+                case "searchdomain":
+                    machine.SearchDomain = value;
+                    break;
+                default:
+                    if (name == machine.BootKey)
+                    {
+                        machine.DiskExtras = string.Join(
+                            ',',
+                            value.Split(',').Skip(1).Where(part => !part.StartsWith("size=", StringComparison.Ordinal)));
+                    }
+
                     break;
             }
         }

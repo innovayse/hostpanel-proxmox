@@ -288,4 +288,40 @@ internal static class ProxmoxFields
     /// managed.
     /// </summary>
     public static readonly string[] RuleExtraMatches = ["sport", "macro", "iface", "icmp-type"];
+
+    /// <summary>The member of a configuration, and the parameter of a change, that holds the processor time cap.</summary>
+    public const string CpuLimit = "cpulimit";
+
+    /// <summary>The member of a configuration, and the parameter of a change, that holds the processor weight.</summary>
+    public const string CpuUnits = "cpuunits";
+
+    /// <summary>The parameter of a change that holds the network setting of the first cloud-init interface.</summary>
+    public const string IpConfig0 = "ipconfig0";
+
+    /// <summary>The parameter of a change that holds the name servers of cloud-init.</summary>
+    public const string Nameserver = "nameserver";
+
+    /// <summary>The parameter of a change that holds the search domain of cloud-init.</summary>
+    public const string SearchDomain = "searchdomain";
+
+    /// <summary>The member of a history sample that holds the time of the sample, in seconds since 1970.</summary>
+    public const string SampleTime = "time";
+
+    /// <summary>The member of a history sample that holds the bytes per second received.</summary>
+    public const string NetIn = "netin";
+
+    /// <summary>The member of a history sample that holds the bytes per second sent.</summary>
+    public const string NetOut = "netout";
+
+    /// <summary>The parameter of a history read that holds the period.</summary>
+    public const string Timeframe = "timeframe";
+
+    /// <summary>The parameter of a history read that holds how samples are consolidated.</summary>
+    public const string ConsolidationFunction = "cf";
+
+    /// <summary>The period of a history read that covers the last month.</summary>
+    public const string TimeframeMonth = "month";
+
+    /// <summary>The consolidation that gives the average rate of each sample.</summary>
+    public const string Average = "AVERAGE";
 }

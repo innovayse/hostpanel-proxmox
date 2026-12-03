@@ -68,6 +68,27 @@ internal sealed class FakeMachine
     /// <summary>Gets the snapshots of the machine, in the order they were taken.</summary>
     public List<FakeSnapshot> Snapshots { get; } = [];
 
+    /// <summary>Gets or sets the processor time cap last set, or <see langword="null"/> when none is set.</summary>
+    public int? CpuLimit { get; set; }
+
+    /// <summary>Gets or sets the processor weight last set, or <see langword="null"/> when none is set.</summary>
+    public int? CpuUnits { get; set; }
+
+    /// <summary>Gets or sets the parts after the size of the boot disk, such as <c>mbps_rd=5</c>.</summary>
+    public string? DiskExtras { get; set; }
+
+    /// <summary>Gets or sets the cloud-init network setting last set.</summary>
+    public string? IpConfig { get; set; }
+
+    /// <summary>Gets or sets the cloud-init name servers last set.</summary>
+    public string? Nameserver { get; set; }
+
+    /// <summary>Gets or sets the cloud-init search domain last set.</summary>
+    public string? SearchDomain { get; set; }
+
+    /// <summary>Gets the history samples of the machine as time, bytes received and bytes sent per second.</summary>
+    public List<(long Time, double? In, double? Out)> Traffic { get; } = [];
+
     /// <summary>
     /// Gets or sets the snapshot the machine was last rolled back to, or <see langword="null"/> for none.
     /// </summary>

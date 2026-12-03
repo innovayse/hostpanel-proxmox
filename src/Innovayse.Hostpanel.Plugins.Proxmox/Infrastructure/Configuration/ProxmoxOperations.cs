@@ -82,4 +82,7 @@ internal static class ProxmoxOperations
 
     /// <summary>Deletes a firewall rule of a machine.</summary>
     public const string DeleteFirewallRule = "DeleteFirewallRule";
+
+    /// <summary>Reads the history of a machine's network traffic.</summary>
+    public const string GetTraffic = "GetTraffic";
 }

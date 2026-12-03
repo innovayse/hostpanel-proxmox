@@ -11,8 +11,8 @@ references only the published `Hostpanel.Sdk` package and implements `IVirtualSe
 
 - Plugin id: `proxmox`, type `Provisioning`, capabilities `virtualServer`, `virtualServerList`,
   `virtualServerSnapshots`, `virtualServerBackups` and `virtualServerFirewall`, server module `proxmox`, manifest
-  version 2. It needs Hostpanel 0.10.0 or later.
-- SDK: `Hostpanel.Sdk` **3.11.0** from nuget.org, pinned in `Directory.Packages.props`.
+  version 2. It needs Hostpanel 0.12.0 or later.
+- SDK: `Hostpanel.Sdk` **3.19.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
@@ -101,9 +101,23 @@ The image of a server is a template, the plan comes from the plugin's own settin
   address that is not one IP address or one network (a `+ipset` reference, an alias name, a range or a list), and a
   comment longer than 255 characters or with a control character, are `Refused` with `Other` and nothing is changed.
 - **Console**: not supported. See the limits.
-- **Usage** (`status/current`): state, processor load, memory in use and limit, disk size. Traffic is not reported.
+- **Usage** (`status/current`): state, processor load, memory in use and limit, disk size, and the traffic of the last month
+  (`rrddata`, `timeframe=month`): the platform keeps the average rate of each stretch of time, so the plugin adds up
+  rate times the time since the sample before, in and out together. It is an estimate over the last month, not a
+  billing period, and a machine without history reports none. The bandwidth limit is the `traffic` of the plan.
 - **Images** (`cluster/resources?type=vm`): the templates. The image id is the template's VMID.
-- **Plans**: the `plans` setting. No call to the platform.
+- **Plans**: the `plans` setting of the server, or of the plugin when the server has none. No call to the platform.
+  A plan line is `name, cores, memory in MiB, disk in GiB` and then optional limits as `key=value`: `cpulimit`
+  (processors), `cpuunits` (weight), `rate` (MB/s of the first interface), `mbps` and `iops` (of the boot disk, reads
+  and writes alike) and `traffic` (GiB, the bandwidth limit of the usage). They are set on a create, a rebuild (for the
+  plan the old size fits uniquely) and a plan change. The plugin only sets what a plan names and never removes a limit,
+  so a plan that names none leaves the machine as it is.
+- **Network** (per server settings `network_bridge`, `network_vlan`, `network_firewall`, `network_ipv4`,
+  `network_ipv6`, `network_nameserver`, `network_searchdomain`): on a create and a rebuild the bridge, VLAN tag and
+  firewall switch are set on the first interface, and `ipconfig0`, `nameserver` and `searchdomain` on the cloud-init
+  drive. The address is never chosen by the plugin: the contract has no address pool, so only `dhcp`, `manual` (IPv4)
+  and `auto`, `dhcp`, `manual` (IPv6) are accepted and the address comes from the network. A bad value throws a
+  setting exception before anything changes.
 - **List servers** (`cluster/resources?type=vm`): only machines that carry the tag of this installation (`hostpanel-<id>`), in pages of 50 in VMID order, the
   cursor is the last VMID. The plan name is given when exactly one plan fits the machine.
 - **Test connection** (`version`, `cluster/resources`): never throws for a cluster that cannot be reached. A server
@@ -185,9 +199,9 @@ option that is blank, and a key the plugin does not know, change nothing. An opt
 refused with `Other` before an id is taken or anything is cloned, because it is the caller's input and not the
 operator's setting. The plans stay a catalogue of the plugin.
 
-The plans, the backup storage and the placement settings are plugin settings, so they are the same for every cluster
-served by this installation of the plugin. Per cluster settings need a place on the server record, which the SDK does
-not offer yet.
+The plans, the placement settings and the backup storage can be saved on each server (`serverSettings`, SDK 3.19.0) and
+win over the plugin setting of the same name, which is the default for a server that saved none. The network settings
+exist only per server, because a bridge belongs to a cluster.
 
 ## Limits
 
@@ -204,8 +218,11 @@ not offer yet.
   without shared storage, keep a template on each node and choose it as the image. A target node needs the template on
   shared storage.
 - **The disk only grows.** A plan with a smaller disk changes processors and memory and leaves the disk.
-- **No address in the create answer.** The IP address is not known until the guest has started, so `IpAddress` is
-  empty.
+- **No address in the create answer.** The IP address is not known until the guest has started, and the SDK has no
+  address pool or network input on a create, so `IpAddress` is empty and the address comes from the network (see
+  Network).
+- **No LXC containers.** The contract needs a root password that can be reset and a server that is rebuilt in place of
+  a clone; the container API only takes a password when the container is made, so the plugin serves QEMU machines.
 - **Names** are one host name label: letters, digits and hyphens, at most 63 characters.
 - **Snapshot names** start with a letter and hold letters, digits and underscores, 2 to 40 characters. This is the narrow
   reading of the platform's rule, so a name the plugin accepts is one the platform accepts; a name with a hyphen is
