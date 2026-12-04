@@ -1,0 +1,2 @@
+# gitleaks false positives, reviewed: test fixtures with synthetic or documented sample values, PEM marker strings, format samples and character alphabets. No live credential.
+0d3c01dd5c7fed57c76bfba72d41de2bb4852bb3:tests/Innovayse.Hostpanel.Plugins.Proxmox.Tests/Infrastructure/ProxmoxInstallationStoreTests.cs:generic-api-key:33
